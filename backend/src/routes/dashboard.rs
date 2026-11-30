@@ -80,11 +80,12 @@ pub struct Member {
     #[serde(rename = "group")]
     pub member_group: String,
     pub relation: Option<String>,
+    pub avatar_at: Option<DateTime<Utc>>,
 }
 
 async fn users(State(s): State<AppState>, _u: CurrentUser) -> AppResult<Json<Vec<Member>>> {
     Ok(Json(
-        sqlx::query_as("SELECT id, name, color, role, member_group, relation FROM users WHERE disabled = 0 ORDER BY member_group DESC, name")
+        sqlx::query_as("SELECT id, name, color, role, member_group, relation, avatar_at FROM users WHERE disabled = 0 ORDER BY member_group DESC, name")
             .fetch_all(&s.db)
             .await?,
     ))

@@ -12,6 +12,7 @@ export interface Me {
 	calendar_token: string;
 	group: 'family' | 'extended';
 	relation: string | null;
+	avatar_at: string | null;
 	/** Sections accessibles : cars, agenda, shopping, inventory, notes, issues, share, vault, house. */
 	features: string[];
 	locked: boolean;
@@ -27,6 +28,7 @@ export interface Member {
 	role: Role;
 	group: 'family' | 'extended';
 	relation: string | null;
+	avatar_at: string | null;
 }
 
 export interface Car {
@@ -39,6 +41,7 @@ export interface Car {
 	notes: string | null;
 	archived: boolean;
 	created_at: string;
+	photo_at: string | null;
 }
 
 export type TripStatus = 'planned' | 'ongoing' | 'done' | 'cancelled';

@@ -89,7 +89,7 @@ export default function Layout({ me }: { me: Me }) {
 					)}
 				</ul>
 				<NavLink to="/profile" className="mt-auto flex items-center gap-3 p-2 rounded-box hover:bg-base-200">
-					<Avatar name={me.name} color={me.color} size="md" />
+					<Avatar userId={me.id} avatarAt={me.avatar_at} name={me.name} color={me.color} size="md" />
 					<div className="min-w-0">
 						<div className="font-medium truncate">{me.name}</div>
 						<div className="text-xs text-base-content/60 truncate">@{me.username}</div>
@@ -111,7 +111,7 @@ export default function Layout({ me }: { me: Me }) {
 								</NavLink>
 							)}
 							<NavLink to="/profile" aria-label="Mon profil">
-								<Avatar name={me.name} color={me.color} />
+								<Avatar userId={me.id} avatarAt={me.avatar_at} name={me.name} color={me.color} />
 							</NavLink>
 						</div>
 					</div>

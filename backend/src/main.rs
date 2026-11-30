@@ -5,6 +5,7 @@ mod error;
 mod ics;
 mod mail;
 mod perms;
+mod push;
 mod routes;
 mod state;
 mod util;
@@ -66,7 +67,8 @@ async fn main() -> anyhow::Result<()> {
     };
     let mailer = Mailer::new(config.smtp.as_ref())?;
     let vault = crypto::Vault::load(config.vault_key.as_deref(), &config.vault_key_file)?;
-    let state = AppState::new(db, config.clone(), webauthn, mailer, vault);
+    let pusher = push::Pusher::load(&config.vapid_key_file, config.public_url.as_str())?;
+    let state = AppState::new(db, config.clone(), webauthn, mailer, vault, pusher);
 
     bootstrap_admin(&state).await?;
     spawn_background_jobs(state.clone());
@@ -169,6 +171,16 @@ fn spawn_background_jobs(state: AppState) {
             routes::calendar::sync_all_feeds(&s).await;
         }
     });
+    // Notifications planifiées : retards de voiture et rappels d'agenda (toutes les minutes).
+    let s2 = state.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            tick.tick().await;
+            routes::cars::notify_late_returns(&s2).await;
+            routes::calendar::notify_reminders(&s2).await;
+        }
+    });
     // Nettoyage des sessions / codes expirés et de l'historique d'activité (> 1 an).
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(3600));
@@ -179,6 +191,10 @@ fn spawn_background_jobs(state: AppState) {
             let _ = sqlx::query("DELETE FROM email_codes WHERE expires_at < ?").bind(now).execute(&state.db).await;
             routes::devices::cleanup(&state).await;
             routes::clips::cleanup(&state).await;
+            let _ = sqlx::query("DELETE FROM sent_notifications WHERE sent_at < ?")
+                .bind(now - chrono::Duration::days(30))
+                .execute(&state.db)
+                .await;
             let _ = sqlx::query("DELETE FROM activity WHERE created_at < ?")
                 .bind(now - chrono::Duration::days(365))
                 .execute(&state.db)

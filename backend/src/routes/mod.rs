@@ -10,6 +10,8 @@ pub mod home;
 pub mod inventory;
 pub mod issues;
 pub mod notes;
+pub mod photos;
+pub mod push;
 pub mod shopping;
 pub mod vault;
 
@@ -32,6 +34,8 @@ pub fn api_router() -> Router<AppState> {
         .merge(shopping::router())
         .merge(inventory::router())
         .merge(vault::router())
+        .merge(push::router())
+        .merge(photos::router())
         .merge(clips::router())
         .merge(devices::member_router())
         .merge(devices::device_router())

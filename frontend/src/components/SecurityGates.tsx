@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, Lock, LogOut, ShieldCheck } from 'lucide-react';
 import { errorMessage, post } from '../lib/api';
 import { deviceName, passkeysSupported, registerPasskey, verifyWithPasskey } from '../lib/passkey';
+import { disablePush } from '../lib/push';
 import type { Me } from '../lib/types';
 import { Avatar } from './ui';
 
@@ -20,6 +21,7 @@ function useLogout() {
 	const qc = useQueryClient();
 	return async () => {
 		try {
+			await disablePush();
 			await post('/auth/logout');
 		} catch {
 			/* déjà déconnecté */
@@ -52,7 +54,7 @@ export function LockScreen({ me }: { me: Me }) {
 	return (
 		<Screen>
 			<div className="relative">
-				<Avatar name={me.name} color={me.color} size="lg" />
+				<Avatar userId={me.id} avatarAt={me.avatar_at} name={me.name} color={me.color} size="lg" />
 				<span className="absolute -bottom-1 -right-1 bg-base-100 rounded-full p-1 shadow">
 					<Lock size={16} />
 				</span>

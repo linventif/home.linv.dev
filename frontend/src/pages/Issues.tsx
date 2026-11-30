@@ -101,7 +101,7 @@ export function IssueRow({ issue: i }: { issue: Issue }) {
 							<MessageCircle size={12} /> {i.comment_count}
 						</span>
 					)}
-					{i.assigned_to_name && <Avatar name={i.assigned_to_name} size="xs" />}
+					{i.assigned_to_name && <Avatar userId={i.assigned_to} name={i.assigned_to_name} size="xs" />}
 				</div>
 			</div>
 		</Link>

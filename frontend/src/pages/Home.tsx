@@ -132,7 +132,7 @@ export default function Home() {
 										<span className="capitalize">{dayLabel(o.occurrence_start)}</span> · {range(o.occurrence_start, o.occurrence_end, o.all_day)}
 									</div>
 								</div>
-								<Avatar name={o.user_name} color={o.user_color} size="xs" />
+								<Avatar userId={o.user_id} name={o.user_name} color={o.user_color} size="xs" />
 							</li>
 						))}
 					</ul>
@@ -166,7 +166,7 @@ export default function Home() {
 					<ul className="flex flex-col gap-2.5">
 						{d.activity.map((a) => (
 							<li key={a.id} className="flex items-center gap-3 text-sm">
-								<Avatar name={a.user_name} color={a.user_color} size="xs" />
+								<Avatar userId={a.user_id} name={a.user_name} color={a.user_color} size="xs" />
 								<span className="flex-1 min-w-0">
 									<b>{a.user_name ?? 'Quelqu’un'}</b> {a.summary}
 								</span>

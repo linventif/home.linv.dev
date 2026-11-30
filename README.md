@@ -4,10 +4,10 @@ Appli de gestion de la maison, pensée pour le téléphone (PWA installable sur 
 bord admin / debug pour PC.
 
 - **Voitures** : qui a pris quelle voiture, retour prévu, réservations avec détection des conflits,
-  kilométrage, « il faut faire le plein ».
+  kilométrage, « il faut faire le plein », photo de chaque voiture.
 - **Agenda commun** : les emplois du temps de chacun (récurrences, événements privés « Occupé »),
   import des agendas externes (lien ICS Google / Outlook / Pronote…) et abonnement ICS pour voir l'agenda
-  de la maison dans le calendrier du téléphone.
+  de la maison dans le calendrier du téléphone. Horaires de l'agenda et des voitures par quarts d'heure.
 - **Liste de courses partagée** : ajout rapide (« 2 lait »), rayon deviné d'après l'historique, suggestions,
   cases à cocher en magasin, synchro en direct.
 - **Notes communes** : notes libres et listes à cocher, épinglables sur l'accueil.
@@ -23,6 +23,10 @@ bord admin / debug pour PC.
   lisibles seulement après empreinte.
 - **Connexion** : identifiant + mot de passe, passkey (empreinte / code du téléphone) ; code par e-mail en
   option si un SMTP est configuré. Les comptes sont créés par l'admin (Admin → Membres).
+- **Profil** : photo personnelle, redimensionnée et recadrée sur le téléphone avant l'envoi.
+- **Notifications** : Web Push activable dans Profil, avec choix par événement et bouton de test :
+  signalements, réservations de voiture en conflit, retour en retard de 10 min, rappel d'agenda 30 min
+  avant et début des courses.
 - **Groupes** : *famille* (accès à tout) et *étendu* (entourage : seulement les sections cochées dans
   Admin → Réglages, et les éléments du coffre partagés avec lui).
 - **API** REST + jetons d'API personnels (`Authorization: Bearer hub_…`) pour la domotique et les scripts.
@@ -72,6 +76,8 @@ d'API).
 | -------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Connexion      | `POST /auth/password` (`{login, password}`), `POST /auth/email/request` + `/auth/email/verify` (si SMTP), `POST /auth/passkey/start` + `/finish`, `GET /auth/me` |
 | Compte         | `PATCH /account`, `POST /account/password`, `/account/passkeys`, `/account/sessions`, `/account/tokens`            |
+| Photos         | `POST/DELETE /account/avatar`, `GET /users/{id}/avatar`, `GET/POST/DELETE /cars/{id}/photo` (multipart JPEG `file`, 5 Mo max) |
+| Notifications  | `GET /push/key`, `POST /push/subscribe`, `/push/unsubscribe`, `/push/test`, `GET/PUT /push/prefs` |
 | Accueil        | `GET /dashboard`, `GET /activity`, `GET /users`                                                                     |
 | Voitures       | `GET/POST /cars`, `POST /cars/{id}/take`, `POST /cars/{id}/reserve`, `POST /trips/{id}/start`, `/return`, `/cancel`, `GET /trips?from&to` |
 | Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
@@ -136,6 +142,12 @@ ssh -p 2222 root@127.0.0.1 pct exec 116 -- docker exec home-app-1 home-hub reset
 Ouvrir https://home.linv.dev dans Chrome → menu ⋮ → **Installer l'application**. L'appli s'ouvre alors en
 plein écran depuis l'écran d'accueil, avec des raccourcis (appui long sur l'icône) « Prendre une voiture » et
 « Signaler un problème ». Ensuite, Profil → **Ajouter une passkey** pour se connecter à l'empreinte.
+
+Dans Profil, activer les notifications pour chaque appareil qui doit les recevoir. Sur iPhone/iPad,
+installer d'abord l'appli sur l'écran d'accueil. Les notifications fonctionnent en HTTPS (ou sur
+localhost pour le développement), après autorisation dans le navigateur. La clé VAPID est générée
+automatiquement dans `VAPID_KEY_FILE` (`/data/vapid.key` dans Docker) ; conserver ce fichier avec le
+volume de données pour garder les abonnements après un redémarrage.
 
 ## Déploiement
 

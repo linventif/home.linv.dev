@@ -15,6 +15,7 @@ use crate::{
     auth::{AdminUser, CurrentUser},
     error::{AppError, AppResult},
     state::AppState,
+    push::{self, Payload},
     util::{log_activity, new_id, now, opt, required, valid_color},
 };
 
@@ -42,6 +43,8 @@ pub struct Car {
     pub notes: Option<String>,
     pub archived: bool,
     pub created_at: DateTime<Utc>,
+    #[sqlx(default)]
+    pub photo_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, FromRow, Clone)]
@@ -207,6 +210,7 @@ async fn update_car(
 async fn delete_car(State(s): State<AppState>, AdminUser(u): AdminUser, Path(id): Path<String>) -> AppResult<StatusCode> {
     let car = fetch_car(&s, &id).await?;
     sqlx::query("DELETE FROM cars WHERE id = ?").bind(&id).execute(&s.db).await?;
+    let _ = tokio::fs::remove_file(s.config.upload_dir.join("cars").join(&id)).await;
     log_activity(&s.db, Some(&u.id), "car", &format!("a supprimé la voiture {}", car.name), None).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -305,6 +309,21 @@ async fn take_car(
     if !others.is_empty() {
         if !b.force {
             return Err(conflict_error(&others));
+        }
+        // Prise « quand même » : prévenir ceux dont la réservation saute.
+        let tz = s.config.timezone;
+        for t in others.iter().filter(|t| t.status == "planned" && t.user_id != u.id) {
+            push::notify(
+                &s,
+                vec![t.user_id.clone()],
+                "car_conflict",
+                Payload {
+                    title: format!("🚗 {} a pris la {}", u.name, car.name),
+                    body: format!("Tu l'avais réservée pour {}. Arrangez-vous ensemble !", t.start_at.with_timezone(&tz).format("%d/%m à %Hh%M")),
+                    url: "/cars".into(),
+                    tag: format!("car-{}", car.id),
+                },
+            );
         }
         for t in others.iter().filter(|t| t.status == "ongoing") {
             sqlx::query("UPDATE car_trips SET status = 'done', returned_at = ?, note = COALESCE(note || ' — ', '') || ? WHERE id = ?")
@@ -475,4 +494,36 @@ async fn cancel_trip(State(s): State<AppState>, u: CurrentUser, Path(id): Path<S
     sqlx::query("UPDATE car_trips SET status = 'cancelled' WHERE id = ?").bind(&id).execute(&s.db).await?;
     log_activity(&s.db, Some(&u.id), "car", &format!("a annulé sa réservation de la {}", t.car_name), Some(&id)).await;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// Voitures non rendues 10 min après l'heure prévue : on prévient (une fois) celui qui l'a.
+pub async fn notify_late_returns(s: &AppState) {
+    let late: Vec<(String, String, String, DateTime<Utc>)> = match sqlx::query_as(
+        "SELECT t.id, t.user_id, c.name, t.end_at FROM car_trips t JOIN cars c ON c.id = t.car_id
+         WHERE t.status = 'ongoing' AND t.end_at IS NOT NULL AND t.end_at < ?",
+    )
+    .bind(now() - Duration::minutes(10))
+    .fetch_all(&s.db)
+    .await
+    {
+        Ok(r) => r,
+        Err(e) => return tracing::warn!("retards voitures: {e}"),
+    };
+    for (trip_id, user_id, car, end_at) in late {
+        // Clé incluant l'heure prévue : si le retour est repoussé puis encore dépassé, on prévient à nouveau.
+        if push::once(s, &format!("late:{trip_id}:{}", end_at.timestamp())).await {
+            let at = end_at.with_timezone(&s.config.timezone).format("%Hh%M");
+            push::notify(
+                s,
+                vec![user_id],
+                "car_late",
+                Payload {
+                    title: format!("🚗 La {car} n'est pas rendue"),
+                    body: format!("Retour prévu à {at}. Pense à la marquer rendue dans l'appli."),
+                    url: "/cars".into(),
+                    tag: format!("late-{trip_id}"),
+                },
+            );
+        }
+    }
 }

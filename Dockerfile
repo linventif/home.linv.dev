@@ -30,6 +30,7 @@ ENV STATIC_DIR=/app/public \
     DATABASE_URL=sqlite:///data/home.db \
     UPLOAD_DIR=/data/uploads \
     VAULT_KEY_FILE=/data/vault.key \
+    VAPID_KEY_FILE=/data/vapid.key \
     BIND_ADDR=0.0.0.0:8080 \
     RUST_LOG=home_hub=info,tower_http=warn
 USER hub

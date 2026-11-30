@@ -78,7 +78,7 @@ export default function CarDetail() {
 			<ul className="list bg-base-100 rounded-box border border-base-300">
 				{trips.data?.map((t) => (
 					<li key={t.id} className="list-row items-center">
-						<Avatar name={t.user_name} color={t.user_color} />
+						<Avatar userId={t.user_id} name={t.user_name} color={t.user_color} />
 						<div className="min-w-0">
 							<div className="font-medium">
 								{t.user_name}

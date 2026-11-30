@@ -14,6 +14,7 @@ use crate::{
     auth::CurrentUser,
     error::{AppError, AppResult},
     state::AppState,
+    push::{self, Payload},
     util::{log_activity, new_id, now, opt, required},
 };
 
@@ -187,6 +188,26 @@ async fn update(
     check_category(&category)?;
     let checked = b.checked.unwrap_or(it.checked);
     let toggled = checked != it.checked;
+    // Premier article coché depuis 3 h : quelqu'un est en train de faire les courses.
+    if toggled && checked {
+        let (recent,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM shopping_items WHERE checked = 1 AND checked_at > ?")
+            .bind(now() - chrono::Duration::hours(3))
+            .fetch_one(&s.db)
+            .await?;
+        if recent == 0 && push::once(&s, &format!("shop:{}:{}", u.id, now().timestamp() / (3 * 3600))).await {
+            push::notify(
+                &s,
+                push::everyone_except(&s, &u.id).await,
+                "shopping_started",
+                Payload {
+                    title: format!("🛒 {} fait les courses", u.name),
+                    body: "Il manque quelque chose ? Ajoute-le vite à la liste.".into(),
+                    url: "/shopping".into(),
+                    tag: "shopping".into(),
+                },
+            );
+        }
+    }
     sqlx::query(
         "UPDATE shopping_items SET name = ?, quantity = ?, category = ?, note = ?, checked = ?,
            checked_by = CASE WHEN ? THEN (CASE WHEN ? THEN ? ELSE NULL END) ELSE checked_by END,

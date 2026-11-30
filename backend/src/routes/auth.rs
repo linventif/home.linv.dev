@@ -85,6 +85,7 @@ pub struct Me {
     status: SessionStatus,
     require_passkey: bool,
     relation: Option<String>,
+    avatar_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Sections accessibles (toutes pour la famille).
     features: Vec<String>,
     has_password: bool,
@@ -103,9 +104,10 @@ pub async fn me(State(s): State<AppState>, SessionUser { user, status }: Session
         .fetch_one(&s.db)
         .await?;
     let require_passkey = require_passkey_policy(&s).await?;
-    let (relation,): (Option<String>,) = sqlx::query_as("SELECT relation FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
+    let (relation, avatar_at): (Option<String>, Option<chrono::DateTime<chrono::Utc>>) =
+        sqlx::query_as("SELECT relation, avatar_at FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
     let features = crate::perms::features_for(&s, &user.group).await?;
-    Ok(Json(Me { user, status, require_passkey, relation, features, has_password, passkeys, calendar_token }))
+    Ok(Json(Me { user, status, require_passkey, relation, avatar_at, features, has_password, passkeys, calendar_token }))
 }
 
 async fn logout(State(s): State<AppState>, jar: CookieJar, SessionUser { user, .. }: SessionUser) -> AppResult<(CookieJar, StatusCode)> {

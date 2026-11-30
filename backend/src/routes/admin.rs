@@ -91,6 +91,7 @@ struct AdminUserRow {
     #[serde(rename = "group")]
     member_group: String,
     relation: Option<String>,
+    avatar_at: Option<DateTime<Utc>>,
     email: Option<String>,
     name: String,
     color: String,
@@ -106,7 +107,7 @@ struct AdminUserRow {
 async fn list_users(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Vec<AdminUserRow>>> {
     Ok(Json(
         sqlx::query_as(
-            "SELECT u.id, u.username, u.member_group, u.relation, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
+            "SELECT u.id, u.username, u.member_group, u.relation, u.avatar_at, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
                (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
                (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id AND x.expires_at > ?) AS sessions,
                u.created_at, u.last_login_at

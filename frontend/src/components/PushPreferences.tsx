@@ -1,0 +1,78 @@
+import { useQuery } from '@tanstack/react-query';
+import { Bell, BellOff, Send } from 'lucide-react';
+import { get, post, put } from '../lib/api';
+import { useAction, useMe } from '../lib/hooks';
+import { disablePush, enablePush, pushEnabledFor, pushSupported } from '../lib/push';
+import { ErrorBox, Loading } from './ui';
+
+interface Preferences {
+	events: { event: string; label: string; enabled: boolean }[];
+	devices: number;
+}
+
+export function PushPreferences() {
+	const me = useMe().data!;
+	const supported = pushSupported();
+	const prefs = useQuery({ queryKey: ['push', 'prefs'], queryFn: () => get<Preferences>('/push/prefs') });
+	const subscription = useQuery({
+		queryKey: ['push', 'subscription', me.id],
+		queryFn: () => pushEnabledFor(me.id),
+		staleTime: 0,
+		refetchOnWindowFocus: 'always',
+	});
+	const enable = useAction(() => enablePush(me.id), {
+		invalidate: [['push']],
+		success: 'Notifications activées sur cet appareil',
+	});
+	const disable = useAction(disablePush, { invalidate: [['push']], success: 'Notifications désactivées sur cet appareil' });
+	const test = useAction(() => post('/push/test'), { success: 'Notification de test envoyée' });
+	const save = useAction((body: Record<string, boolean>) => put('/push/prefs', body), { invalidate: [['push', 'prefs']] });
+	const busy = enable.isPending || disable.isPending;
+	const active = subscription.data === true;
+	const blocked = supported && Notification.permission === 'denied';
+
+	return (
+		<section className="card bg-base-100 border border-base-300">
+			<div className="card-body p-4 gap-3">
+				<h2 className="font-semibold flex items-center gap-2"><Bell size={18} /> Notifications</h2>
+				<p className="text-sm text-base-content/70">
+					Reçois les nouvelles de la maison même quand l’appli est fermée. L’activation se fait sur chaque appareil ; tes choix ci-dessous s’appliquent à tous.
+				</p>
+				{!supported ? (
+					<p className="text-sm text-base-content/70">Notifications indisponibles dans ce navigateur. Sur iPhone, installe d’abord l’appli sur l’écran d’accueil.</p>
+				) : subscription.isPending ? (
+					<Loading label="Vérification de cet appareil…" />
+				) : subscription.isError ? (
+					<ErrorBox error={subscription.error} retry={() => subscription.refetch()} />
+				) : (
+					<>
+						<p className="text-sm font-medium">{active ? 'Activées sur cet appareil' : 'Désactivées sur cet appareil'}</p>
+						{blocked && <p className="text-sm text-warning">Autorise les notifications pour cette appli dans les réglages du navigateur, puis reviens ici.</p>}
+						<div className="flex flex-wrap gap-2">
+							{active ? (
+								<button className="btn btn-sm" onClick={() => disable.mutate()} disabled={busy}><BellOff size={16} /> Désactiver sur cet appareil</button>
+							) : (
+								<button className="btn btn-primary btn-sm" onClick={() => enable.mutate()} disabled={busy || blocked}>
+									{enable.isPending ? <span className="loading loading-spinner loading-sm" /> : <Bell size={16} />} Activer sur cet appareil
+								</button>
+							)}
+							{active && <button className="btn btn-sm btn-soft" onClick={() => test.mutate()} disabled={busy || test.isPending}><Send size={16} /> Envoyer un test</button>}
+						</div>
+					</>
+				)}
+				{prefs.isPending ? <Loading /> : prefs.isError ? <ErrorBox error={prefs.error} retry={() => prefs.refetch()} /> : (
+					<>
+						<p className="text-xs text-base-content/60">{prefs.data.devices} appareil{prefs.data.devices > 1 ? 's' : ''} abonné{prefs.data.devices > 1 ? 's' : ''} à ton compte.</p>
+						<div className="divider my-0" />
+						{prefs.data.events.map((event) => (
+							<label key={event.event} className="flex items-center justify-between gap-3 text-sm cursor-pointer">
+								<span>{event.label}</span>
+								<input type="checkbox" className="toggle toggle-sm toggle-primary shrink-0" checked={event.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ [event.event]: e.target.checked })} />
+							</label>
+						))}
+					</>
+				)}
+			</div>
+		</section>
+	);
+}

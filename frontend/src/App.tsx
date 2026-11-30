@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useMe } from './lib/hooks';
+import { reconcilePushAccount } from './lib/push';
 import { ErrorBox, Loading } from './components/ui';
 import Layout from './components/Layout';
 import { LockScreen, PasskeyRequired } from './components/SecurityGates';
@@ -24,6 +25,9 @@ const Admin = lazy(() => import('./pages/admin/Admin'));
 
 export default function App() {
 	const me = useMe();
+	useEffect(() => {
+		if (me.isSuccess) void reconcilePushAccount(me.data?.id ?? null).catch(() => {});
+	}, [me.isSuccess, me.data?.id]);
 	if (me.isPending) return <Loading label="Chargement…" />;
 	if (me.isError)
 		return (

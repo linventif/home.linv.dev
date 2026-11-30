@@ -27,6 +27,7 @@ pub struct Config {
     pub upload_dir: PathBuf,
     pub vault_key: Option<String>,
     pub vault_key_file: PathBuf,
+    pub vapid_key_file: PathBuf,
     pub admin_username: String,
     pub admin_email: Option<String>,
     /// Connexion par code e-mail (par défaut : seulement si SMTP est configuré).
@@ -101,6 +102,7 @@ impl Config {
             static_dir,
             upload_dir: var("UPLOAD_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data/uploads")),
             vault_key: var("VAULT_KEY"),
+            vapid_key_file: var("VAPID_KEY_FILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data/vapid.key")),
             vault_key_file: var("VAULT_KEY_FILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data/vault.key")),
             admin_username: var("ADMIN_USERNAME").unwrap_or_else(|| "admin".into()),
             admin_email: var("ADMIN_EMAIL"),

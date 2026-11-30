@@ -6,6 +6,7 @@ import { EVENT_CATEGORIES, RECURRENCES, dayTime, fmt, fromLocalInput, range, toD
 import { useAction, useMe, useMembers } from '../lib/hooks';
 import type { Occurrence } from '../lib/types';
 import { Avatar, Field, Modal } from './ui';
+import { DateTimeInput } from './DateTimeInput';
 
 const KEYS = [['events'], ['dashboard'], ['activity']];
 
@@ -19,7 +20,7 @@ function EventView({ occ, onClose }: { occ: Occurrence; onClose: () => void }) {
 		<Modal open onClose={onClose} title={`${EVENT_CATEGORIES[occ.category]?.emoji ?? ''} ${occ.title}`}>
 			<div className="flex flex-col gap-3">
 				<div className="flex items-center gap-2">
-					<Avatar name={occ.user_name} color={occ.user_color} />
+					<Avatar name={occ.user_name} color={occ.user_color} userId={occ.user_id} />
 					<span className="font-medium">{occ.user_name}</span>
 					{occ.private && <Lock size={14} className="opacity-60" />}
 				</div>
@@ -145,12 +146,10 @@ function EventForm({ occ, defaultDay, onClose }: { occ: Occurrence | null; defau
 				) : (
 					<div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
 						<Field label="Début">
-							<input
-								type="datetime-local"
-								className="input w-full"
+							<DateTimeInput
+								label="Début"
 								value={start}
-								onChange={(e) => {
-									const v = e.target.value;
+								onChange={(v) => {
 									// Décale la fin pour garder la même durée.
 									const dur = new Date(end).getTime() - new Date(start).getTime();
 									setStart(v);
@@ -160,7 +159,7 @@ function EventForm({ occ, defaultDay, onClose }: { occ: Occurrence | null; defau
 							/>
 						</Field>
 						<Field label="Fin">
-							<input type="datetime-local" className="input w-full" value={end} min={start} onChange={(e) => setEnd(e.target.value)} required />
+							<DateTimeInput label="Fin" value={end} min={start} onChange={setEnd} required />
 						</Field>
 					</div>
 				)}

@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use webauthn_rs::prelude::*;
 
-use crate::{config::Config, crypto::Vault, mail::Mailer};
+use crate::{config::Config, crypto::Vault, mail::Mailer, push::Pusher};
 
 pub type Db = sqlx::SqlitePool;
 
@@ -34,6 +34,7 @@ pub struct Inner {
     pub webauthn: Webauthn,
     pub mailer: Mailer,
     pub vault: Vault,
+    pub pusher: Pusher,
     pub http: reqwest::Client,
     pub started_at: DateTime<Utc>,
     challenges: Mutex<HashMap<String, (Instant, Challenge)>>,
@@ -57,7 +58,7 @@ const LOCKOUT_FOR: Duration = Duration::from_secs(15 * 60);
 pub const REQUEST_LOG_SIZE: usize = 300;
 
 impl AppState {
-    pub fn new(db: Db, config: Config, webauthn: Webauthn, mailer: Mailer, vault: Vault) -> Self {
+    pub fn new(db: Db, config: Config, webauthn: Webauthn, mailer: Mailer, vault: Vault, pusher: Pusher) -> Self {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(15))
             .user_agent(concat!("home-hub/", env!("CARGO_PKG_VERSION")))
@@ -69,6 +70,7 @@ impl AppState {
             webauthn,
             mailer,
             vault,
+            pusher,
             http,
             started_at: Utc::now(),
             challenges: Mutex::new(HashMap::new()),

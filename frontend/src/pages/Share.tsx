@@ -223,7 +223,7 @@ function ClipCard({ clip: c, onView }: { clip: Clip; onView: () => void }) {
 					</p>
 				)}
 				<div className="flex items-center gap-1.5">
-					<Avatar name={c.created_by_name} color={c.created_by_color} size="xs" />
+					<Avatar userId={c.created_by} name={c.created_by_name} color={c.created_by_color} size="xs" />
 					<span className="text-xs text-base-content/60 flex-1 min-w-0 truncate">
 						{c.created_by_name} · {ago(c.created_at)}
 					</span>

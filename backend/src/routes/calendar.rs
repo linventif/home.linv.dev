@@ -17,6 +17,7 @@ use crate::{
     error::{AppError, AppResult},
     ics,
     state::AppState,
+    push::{self, Payload},
     util::{log_activity, new_id, now, opt, required},
 };
 
@@ -518,4 +519,34 @@ async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(
 
     let body = ics::render_ics(&s.config.app_name, s.config.timezone, &events);
     Ok(([(header::CONTENT_TYPE, "text/calendar; charset=utf-8"), (header::CACHE_CONTROL, "private, max-age=300")], body))
+}
+
+/// Rappel 30 min avant les événements (horaires, pas « toute la journée ») de chacun.
+pub async fn notify_reminders(s: &AppState) {
+    let from = now() + Duration::minutes(25);
+    let to = now() + Duration::minutes(31);
+    let occ = match occurrences(s, None, from, to, None).await {
+        Ok(o) => o,
+        Err(e) => return tracing::warn!("rappels agenda: {}", e.message),
+    };
+    let tz = s.config.timezone;
+    for o in occ.into_iter().filter(|o| !o.event.all_day && o.occurrence_start >= from && o.occurrence_start <= to) {
+        if !push::once(s, &format!("rem:{}", o.key)).await {
+            continue;
+        }
+        // Événement privé : titre masqué (la notification peut s'afficher sur l'écran verrouillé).
+        let title = if o.event.private { "Événement privé".to_string() } else { o.event.title.clone() };
+        let place = o.event.location.as_ref().filter(|_| !o.event.private).map(|l| format!(" · {l}")).unwrap_or_default();
+        push::notify(
+            s,
+            vec![o.event.user_id.clone()],
+            "event_reminder",
+            Payload {
+                title: format!("📅 Dans 30 min : {title}"),
+                body: format!("À {}{place}", o.occurrence_start.with_timezone(&tz).format("%Hh%M")),
+                url: "/agenda".into(),
+                tag: format!("rem-{}", o.key),
+            },
+        );
+    }
 }

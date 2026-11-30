@@ -186,7 +186,7 @@ export default function IssueDetail() {
 				{i.comments.map((c) => (
 					<li key={c.id} className={`chat ${c.user_id === me.id ? 'chat-end' : 'chat-start'}`}>
 						<div className="chat-image">
-							<Avatar name={c.user_name} color={c.user_color} />
+							<Avatar userId={c.user_id} name={c.user_name} color={c.user_color} />
 						</div>
 						<div className="chat-header text-xs opacity-70">
 							{c.user_name} · {ago(c.created_at)}

@@ -14,6 +14,7 @@ use crate::{
     auth::CurrentUser,
     error::{AppError, AppResult},
     state::AppState,
+    push::{self, Payload},
     util::{log_activity, new_id, now, opt, required},
 };
 
@@ -177,6 +178,7 @@ async fn create_issue(State(s): State<AppState>, u: CurrentUser, Json(b): Json<I
     if let Some(a) = &assigned {
         check_user(&s, a).await?;
     }
+    let location = opt(b.location);
     let id = new_id();
     sqlx::query(
         "INSERT INTO issues (id, title, description, category, location, priority, status, reported_by, assigned_to,
@@ -186,7 +188,7 @@ async fn create_issue(State(s): State<AppState>, u: CurrentUser, Json(b): Json<I
     .bind(&title)
     .bind(opt(b.description))
     .bind(&category)
-    .bind(opt(b.location))
+    .bind(&location)
     .bind(&priority)
     .bind(&u.id)
     .bind(&assigned)
@@ -195,6 +197,27 @@ async fn create_issue(State(s): State<AppState>, u: CurrentUser, Json(b): Json<I
     .execute(&s.db)
     .await?;
     log_activity(&s.db, Some(&u.id), "issue", &format!("a signalé : {title}"), Some(&id)).await;
+
+    // Notifications : la personne assignée reçoit « pour toi », les autres « nouveau signalement ».
+    let url = format!("/issues/{id}");
+    let mut others = push::everyone_except(&s, &u.id).await;
+    if let Some(a) = assigned.as_ref().filter(|a| **a != u.id) {
+        others.retain(|x| x != a);
+        push::notify(
+            &s,
+            vec![a.clone()],
+            "issue_assigned",
+            Payload { title: format!("📌 Pour toi : {title}"), body: format!("{} te l'a confié", u.name), url: url.clone(), tag: format!("issue-{id}") },
+        );
+    }
+    let where_ = location.as_ref().map(|l| format!(" · {l}")).unwrap_or_default();
+    let urgent = if priority == "high" { "🚨 " } else { "⚠️ " };
+    push::notify(
+        &s,
+        others,
+        "issue_new",
+        Payload { title: format!("{urgent}{title}"), body: format!("Signalé par {}{where_}", u.name), url, tag: format!("issue-{id}") },
+    );
     Ok(Json(fetch_issue(&s, &id).await?))
 }
 
@@ -215,6 +238,7 @@ async fn update_issue(
     crate::ensure!(PRIORITIES.contains(&priority.as_str()), "Priorité inconnue");
     let status = b.status.unwrap_or(i.status.clone());
     crate::ensure!(STATUSES.contains(&status.as_str()), "Statut inconnu");
+    let old_assigned = i.assigned_to.clone();
     let assigned = match b.assigned_to {
         Some(a) if a.is_empty() => None,
         Some(a) => {
@@ -223,7 +247,9 @@ async fn update_issue(
         }
         None => i.assigned_to,
     };
+    let reporter = i.reported_by.clone();
     let resolving = status == "resolved" && i.status != "resolved";
+    let new_assigned = assigned.clone();
     let reopening = status != "resolved" && i.status == "resolved";
     sqlx::query(
         "UPDATE issues SET title = ?, description = ?, category = ?, location = ?, priority = ?, status = ?, assigned_to = ?,
@@ -248,7 +274,24 @@ async fn update_issue(
     .bind(&id)
     .execute(&s.db)
     .await?;
+    let url = format!("/issues/{id}");
+    if let Some(a) = new_assigned.filter(|a| *a != u.id && old_assigned.as_deref() != Some(a.as_str())) {
+        push::notify(
+            &s,
+            vec![a],
+            "issue_assigned",
+            Payload { title: format!("📌 Pour toi : {title}"), body: format!("{} te l'a confié", u.name), url: url.clone(), tag: format!("issue-{id}") },
+        );
+    }
     if resolving {
+        if let Some(r) = reporter.filter(|r| *r != u.id) {
+            push::notify(
+                &s,
+                vec![r],
+                "issue_resolved",
+                Payload { title: format!("✅ Réglé : {title}"), body: format!("Merci {} !", u.name), url: url.clone(), tag: format!("issue-{id}") },
+            );
+        }
         log_activity(&s.db, Some(&u.id), "issue", &format!("a réglé : {title} ✅"), Some(&id)).await;
     } else if status == "in_progress" && i.status == "open" {
         log_activity(&s.db, Some(&u.id), "issue", &format!("s'occupe de : {title}"), Some(&id)).await;

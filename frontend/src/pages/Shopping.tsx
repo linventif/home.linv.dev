@@ -184,7 +184,7 @@ function Row({ item, onToggle, onEdit }: { item: ShoppingItem; onToggle: () => v
 				{item.note && <div className="text-xs text-base-content/60">{item.note}</div>}
 			</div>
 			<div className="flex items-center gap-1">
-				<Avatar name={item.added_by_name} color={item.added_by_color} size="xs" />
+				<Avatar userId={item.added_by} name={item.added_by_name} color={item.added_by_color} size="xs" />
 				<button
 					className="btn btn-ghost btn-xs btn-circle"
 					onClick={(e) => {

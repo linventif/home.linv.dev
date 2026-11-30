@@ -34,3 +34,32 @@ export async function uploadIssuePhotos(issueId: string, files: File[]): Promise
 		await uploadForm(`/issues/${issueId}/photos`, form);
 	}
 }
+
+/**
+ * Convertit une photo en JPEG, réduite à `maxSide` px. Avec `square`, recadre au centre en carré
+ * (photo de profil).
+ */
+export async function toJpeg(file: File, maxSide: number, square = false): Promise<Blob> {
+	const bmp = await createImageBitmap(file);
+	let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+	if (square) {
+		const side = Math.min(bmp.width, bmp.height);
+		sx = (bmp.width - side) / 2;
+		sy = (bmp.height - side) / 2;
+		sw = sh = side;
+	}
+	const scale = Math.min(1, maxSide / Math.max(sw, sh));
+	const canvas = document.createElement('canvas');
+	canvas.width = Math.round(sw * scale);
+	canvas.height = Math.round(sh * scale);
+	canvas.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+	const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+	if (!blob) throw new Error('Impossible de lire cette photo');
+	return blob;
+}
+
+export async function uploadJpeg(path: string, blob: Blob): Promise<void> {
+	const form = new FormData();
+	form.append('file', blob, 'photo.jpg');
+	await uploadForm(path, form);
+}

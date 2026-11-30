@@ -7,6 +7,7 @@ import { dayLabel, dayTime, fromLocalInput, inDelay, range, toLocalInput } from 
 import { useAction, useMe } from '../lib/hooks';
 import type { CarWithStatus, Trip } from '../lib/types';
 import { Avatar, Field, Modal } from './ui';
+import { DateTimeInput } from './DateTimeInput';
 
 const CAR_KEYS = [['cars'], ['dashboard'], ['trips'], ['activity']];
 
@@ -30,6 +31,11 @@ export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?
 	return (
 		<div className="card bg-base-100 shadow-sm border border-base-300 overflow-hidden">
 			<div className="h-1.5" style={{ backgroundColor: car.color }} />
+			{car.photo_at && (
+				<Link to={`/cars/${car.id}`}>
+					<img src={`/api/cars/${car.id}/photo?v=${encodeURIComponent(car.photo_at)}`} alt={car.name} className={`w-full object-cover ${compact ? 'h-32' : 'h-44'}`} loading="lazy" />
+				</Link>
+			)}
 			<div className="card-body p-4 gap-3">
 				<div className="flex items-start justify-between gap-2">
 					<Link to={`/cars/${car.id}`} className="flex items-center gap-3 min-w-0">
@@ -53,7 +59,7 @@ export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?
 
 				{cur && (
 					<div className="flex items-center gap-3 rounded-box bg-base-200 p-3">
-						<Avatar name={cur.user_name} color={cur.user_color} />
+						<Avatar name={cur.user_name} color={cur.user_color} userId={cur.user_id} />
 						<div className="text-sm min-w-0">
 							<div>
 								<b>{mine ? 'Tu l’as' : `${cur.user_name} l’a`}</b> depuis {dayTime(cur.start_at)}
@@ -112,7 +118,7 @@ function UpcomingRow({ trip, meId, isAdmin }: { trip: Trip; meId: string; isAdmi
 	const cancel = useAction(() => post(`/trips/${trip.id}/cancel`), { invalidate: CAR_KEYS, success: 'Réservation annulée' });
 	return (
 		<li className="flex items-center gap-2">
-			<Avatar name={trip.user_name} color={trip.user_color} size="xs" />
+			<Avatar name={trip.user_name} color={trip.user_color} size="xs" userId={trip.user_id} />
 			<span className="flex-1 min-w-0 truncate">
 				<b>{trip.user_id === meId ? 'Toi' : trip.user_name}</b> ·{' '}
 				{trip.end_at && isSameDay(new Date(trip.start_at), new Date(trip.end_at))
@@ -155,7 +161,7 @@ function TakeModal({ open, onClose, car }: { open: boolean; onClose: () => void;
 		<Modal open={open} onClose={onClose} title={`Prendre la ${car.name}`}>
 			<form onSubmit={submit} className="flex flex-col gap-1">
 				<Field label="Retour prévu vers">
-					<input type="datetime-local" className="input w-full" value={until} onChange={(e) => setUntil(e.target.value)} />
+					<DateTimeInput label="Retour prévu" value={until} onChange={setUntil} />
 				</Field>
 				<Field label="Où vas-tu ? (facultatif)">
 					<label className="input w-full">
@@ -240,19 +246,18 @@ export function ReserveModal({ open, onClose, car }: { open: boolean; onClose: (
 			<form onSubmit={submit} className="flex flex-col gap-1">
 				<div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
 					<Field label="Départ">
-						<input
-							type="datetime-local"
-							className="input w-full"
+						<DateTimeInput
+							label="Départ"
 							value={start}
-							onChange={(e) => {
-								setStart(e.target.value);
-								if (e.target.value >= end) setEnd(toLocalInput(addHours(new Date(e.target.value), 2)));
+							onChange={(value) => {
+								setStart(value);
+								if (value && value >= end) setEnd(toLocalInput(addHours(new Date(value), 2)));
 							}}
 							required
 						/>
 					</Field>
 					<Field label="Retour">
-						<input type="datetime-local" className="input w-full" value={end} min={start} onChange={(e) => setEnd(e.target.value)} required />
+						<DateTimeInput label="Retour" value={end} min={start} onChange={setEnd} required />
 					</Field>
 				</div>
 				<Field label="Pour quoi faire ? (facultatif)">

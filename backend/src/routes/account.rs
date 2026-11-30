@@ -32,6 +32,7 @@ pub fn router() -> Router<AppState> {
         .route("/tokens", get(list_tokens).post(create_token))
         .route("/tokens/{id}", delete(delete_token))
         .route("/calendar-token", post(rotate_calendar_token))
+        .route("/avatar", crate::routes::photos::avatar_route())
 }
 
 #[derive(Deserialize)]

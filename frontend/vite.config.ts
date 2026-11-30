@@ -42,6 +42,8 @@ export default defineConfig({
 				skipWaiting: true,
 				clientsClaim: true,
 				cleanupOutdatedCaches: true,
+				// Affichage des notifications push (public/push-sw.js).
+				importScripts: ['push-sw.js'],
 				globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
 			},
 		}),

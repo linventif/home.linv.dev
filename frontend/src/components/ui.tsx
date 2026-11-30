@@ -1,14 +1,38 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Plus, X } from 'lucide-react';
 import { errorMessage } from '../lib/api';
 import { initials } from '../lib/format';
+import { useMembers } from '../lib/hooks';
 
-export function Avatar({ name, color, size = 'sm' }: { name: string | null; color?: string | null; size?: 'xs' | 'sm' | 'md' | 'lg' }) {
+type AvatarProps = {
+	name: string | null;
+	color?: string | null;
+	size?: 'xs' | 'sm' | 'md' | 'lg';
+	userId?: string | null;
+	avatarAt?: string | null;
+};
+
+export function Avatar(props: AvatarProps) {
+	// Les listes métier n'embarquent pas la photo : une seule requête partagée résout les membres.
+	if (props.userId && props.avatarAt === undefined) return <MemberAvatar {...props} />;
+	return <AvatarView {...props} />;
+}
+
+function MemberAvatar(props: AvatarProps) {
+	const members = useMembers();
+	const member = members.data?.find((m) => m.id === props.userId);
+	return <AvatarView {...props} avatarAt={member?.avatar_at ?? null} />;
+}
+
+function AvatarView({ name, color, size = 'sm', userId, avatarAt }: AvatarProps) {
+	const [failedSrc, setFailedSrc] = useState<string | null>(null);
+	const src = userId && avatarAt ? `/api/users/${encodeURIComponent(userId)}/avatar?v=${encodeURIComponent(avatarAt)}` : null;
+	const showPhoto = src && failedSrc !== src;
 	const cls = { xs: 'w-6 text-[0.6rem]', sm: 'w-8 text-xs', md: 'w-10 text-sm', lg: 'w-16 text-xl' }[size];
 	return (
-		<div className="avatar avatar-placeholder shrink-0" title={name ?? undefined}>
-			<div className={`${cls} rounded-full text-white font-semibold`} style={{ backgroundColor: color ?? '#64748b' }}>
-				<span>{initials(name)}</span>
+		<div className={`avatar ${showPhoto ? '' : 'avatar-placeholder'} shrink-0`} title={name ?? undefined}>
+			<div className={`${cls} aspect-square rounded-full text-white font-semibold`} style={{ backgroundColor: color ?? '#64748b' }}>
+				{showPhoto ? <img src={src} alt={name ?? ''} className="object-cover" onError={() => setFailedSrc(src)} /> : <span>{initials(name)}</span>}
 			</div>
 		</div>
 	);

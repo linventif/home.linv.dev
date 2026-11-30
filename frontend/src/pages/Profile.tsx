@@ -8,8 +8,11 @@ import { useAction, useMe } from '../lib/hooks';
 import { isStandalone, useInstallPrompt } from '../lib/install';
 import { deviceName, passkeysSupported, registerPasskey } from '../lib/passkey';
 import { CalendarsModal } from '../components/CalendarsModal';
+import { ProfilePhotoActions } from '../components/ProfilePhotoActions';
+import { PushPreferences } from '../components/PushPreferences';
 import { useToast } from '../components/toast';
 import { Avatar, ColorPicker, Field, Modal, PageHeader } from '../components/ui';
+import { disablePush } from '../lib/push';
 
 interface PasskeyInfo {
 	id: string;
@@ -67,9 +70,11 @@ export default function Profile() {
 
 	const logout = async () => {
 		try {
+			await disablePush();
 			await post('/auth/logout');
 		} catch (e) {
 			toast(errorMessage(e), 'error');
+			return;
 		}
 		qc.clear();
 		qc.setQueryData(['me'], null);
@@ -82,7 +87,7 @@ export default function Profile() {
 			<div className="card bg-base-100 border border-base-300">
 				<div className="card-body p-4 gap-3">
 					<div className="flex items-center gap-4">
-						<Avatar name={me.name} color={me.color} size="lg" />
+						<Avatar name={me.name} color={me.color} size="lg" userId={me.id} avatarAt={me.avatar_at} />
 						<div className="min-w-0">
 							<div className="font-semibold text-lg">{me.name}</div>
 							<div className="text-sm text-base-content/60 truncate">
@@ -96,6 +101,7 @@ export default function Profile() {
 							</div>
 						</div>
 					</div>
+					<ProfilePhotoActions hasPhoto={!!me.avatar_at} />
 					<form
 						className="join w-full"
 						onSubmit={(e) => {
@@ -130,6 +136,8 @@ export default function Profile() {
 					</div>
 				</div>
 			)}
+
+			<PushPreferences />
 
 			<section className="card bg-base-100 border border-base-300">
 				<div className="card-body p-4 gap-3">

@@ -207,7 +207,7 @@ function UsersTab() {
 							<tr key={u.id} className={u.disabled ? 'opacity-50' : ''}>
 								<td>
 									<div className="flex items-center gap-2">
-										<Avatar name={u.name} color={u.color} />
+										<Avatar userId={u.id} name={u.name} color={u.color} />
 										<div>
 											<div className="font-medium">{u.name}</div>
 											<div className="text-xs text-base-content/60">

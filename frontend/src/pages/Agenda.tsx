@@ -199,7 +199,7 @@ function EventRow({ occ, day, onClick }: { occ: Occurrence; day: Date; onClick: 
 						</span>
 					)}
 				</span>
-				<Avatar name={occ.user_name} color={occ.user_color} size="xs" />
+				<Avatar userId={occ.user_id} name={occ.user_name} color={occ.user_color} size="xs" />
 			</button>
 		</li>
 	);
@@ -220,7 +220,7 @@ function TripRow({ trip, start, end }: { trip: Trip; start: Date; end: Date }) {
 					{trip.destination && <span className="font-normal text-base-content/60"> · {trip.destination}</span>}
 				</span>
 			</span>
-			<Avatar name={trip.user_name} color={trip.user_color} size="xs" />
+			<Avatar userId={trip.user_id} name={trip.user_name} color={trip.user_color} size="xs" />
 		</li>
 	);
 }
