@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router';
 import { ApiError } from './lib/api';
 import { ToastProvider } from './components/toast';
 import App from './App';
+import { initPwa } from './lib/pwa';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -26,6 +27,8 @@ queryClient.getQueryCache().subscribe((ev) => {
 	// Appli verrouillée / passkey exigée : /auth/me renvoie l'état et l'écran correspondant s'affiche.
 	if (err.code === 'locked' || err.code === 'passkey_required') queryClient.invalidateQueries({ queryKey: ['me'] });
 });
+
+initPwa();
 
 createRoot(document.getElementById('root')!).render(
 	<StrictMode>

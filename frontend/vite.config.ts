@@ -9,6 +9,8 @@ export default defineConfig({
 		tailwindcss(),
 		VitePWA({
 			registerType: 'autoUpdate',
+			// Enregistrement fait par src/lib/pwa.ts (vérification des mises à jour au retour au premier plan).
+			injectRegister: false,
 			includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
 			manifest: {
 				id: '/',
@@ -36,6 +38,10 @@ export default defineConfig({
 			workbox: {
 				// L'API n'est jamais mise en cache par le service worker : données toujours fraîches.
 				navigateFallbackDenylist: [/^\/api\//],
+				// La nouvelle version prend la main tout de suite (la page se recharge, cf. src/lib/pwa.ts).
+				skipWaiting: true,
+				clientsClaim: true,
+				cleanupOutdatedCaches: true,
 				globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
 			},
 		}),

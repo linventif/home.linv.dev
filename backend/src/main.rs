@@ -215,7 +215,8 @@ async fn cache_headers(req: Request, next: Next) -> Response {
     let is_api = req.uri().path().starts_with("/api/");
     let mut res = next.run(req).await;
     if !is_api && !res.headers().contains_key(header::CACHE_CONTROL) {
-        let v = if immutable { "public, max-age=31536000, immutable" } else { "no-cache" };
+        // `private` : sinon Cloudflare remplace `no-cache` par son propre délai (4 h) sur sw.js, manifest…
+        let v = if immutable { "public, max-age=31536000, immutable" } else { "private, no-cache" };
         res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(v));
     }
     res
