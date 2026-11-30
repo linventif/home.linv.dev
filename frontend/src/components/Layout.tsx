@@ -58,6 +58,7 @@ export default function Layout({ me }: { me: Me }) {
 	const { pathname } = useLocation();
 	const [moreOpen, setMore] = useState(false);
 	const isAdmin = pathname.startsWith('/admin');
+	const isAgenda = pathname.startsWith('/agenda');
 	const allowed = (i: Item) => !i.feature || me.features.includes(i.feature);
 	const dock = DOCK.filter(allowed);
 	const sidebar = SIDEBAR.filter(allowed);
@@ -117,7 +118,7 @@ export default function Layout({ me }: { me: Me }) {
 					</div>
 				</header>
 
-				<main className={`mx-auto w-full px-4 py-4 lg:py-8 pb-dock lg:pb-8 ${isAdmin ? 'max-w-7xl' : 'max-w-3xl'}`}>
+				<main className={`mx-auto w-full px-4 py-4 lg:py-8 pb-dock lg:pb-8 ${isAgenda ? 'max-w-none' : isAdmin ? 'max-w-7xl' : 'max-w-3xl'}`}>
 					{!isAdmin && <PasskeyPrompt me={me} />}
 					<Outlet />
 				</main>

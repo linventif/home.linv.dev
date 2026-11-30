@@ -117,40 +117,42 @@ export default function Agenda() {
 			{events.isPending ? (
 				<Loading />
 			) : (
-				<div className="grid gap-3 lg:grid-cols-7 lg:gap-2">
-					{days.map((d, i) => (
-						<section key={d.toISOString()} className={`rounded-box bg-base-100 border ${isToday(d) ? 'border-primary' : 'border-base-300'} p-3 lg:min-h-40`}>
-							<header className="flex items-center justify-between mb-2">
-								<h3 className={`font-semibold capitalize ${isToday(d) ? 'text-primary' : ''}`}>
-									{fmt(d, 'EEEE d')}
-									<span className="lg:hidden font-normal text-base-content/50"> {fmt(d, 'MMMM')}</span>
-								</h3>
-								<button
-									className="btn btn-ghost btn-xs btn-circle"
-									aria-label="Ajouter ce jour-là"
-									onClick={() => {
-										setNewDay(d);
-										setEditing('new');
-									}}
-								>
-									<CalendarPlus size={15} />
-								</button>
-							</header>
-							{byDay[i]!.length === 0 ? (
-								<p className="text-xs text-base-content/40">Rien de prévu</p>
-							) : (
-								<ul className="flex flex-col gap-1.5">
-									{byDay[i]!.map((it) =>
-										it.type === 'event' ? (
-											<EventRow key={it.key} occ={it.occ} day={d} onClick={() => setEditing(it.occ)} />
-										) : (
-											<TripRow key={it.key} trip={it.trip} start={it.start} end={it.end} />
-										),
-									)}
-								</ul>
-							)}
-						</section>
-					))}
+				<div className="min-w-0 overflow-x-auto pb-2" role="region" aria-label="Agenda de la semaine" tabIndex={0}>
+					<div className="grid gap-3 lg:min-w-[80rem] lg:grid-cols-7 lg:gap-2">
+						{days.map((d, i) => (
+							<section key={d.toISOString()} className={`min-w-0 rounded-box bg-base-100 border ${isToday(d) ? 'border-primary' : 'border-base-300'} p-3 lg:min-h-40`}>
+								<header className="flex items-center justify-between gap-2 mb-2">
+									<h3 className={`font-semibold capitalize lg:text-sm ${isToday(d) ? 'text-primary' : ''}`}>
+										{fmt(d, 'EEEE d')}
+										<span className="lg:hidden font-normal text-base-content/50"> {fmt(d, 'MMMM')}</span>
+									</h3>
+									<button
+										className="btn btn-ghost btn-xs btn-circle shrink-0"
+										aria-label="Ajouter ce jour-là"
+										onClick={() => {
+											setNewDay(d);
+											setEditing('new');
+										}}
+									>
+										<CalendarPlus size={15} />
+									</button>
+								</header>
+								{byDay[i]!.length === 0 ? (
+									<p className="text-xs text-base-content/40">Rien de prévu</p>
+								) : (
+									<ul className="flex flex-col gap-1.5">
+										{byDay[i]!.map((it) =>
+											it.type === 'event' ? (
+												<EventRow key={it.key} occ={it.occ} day={d} onClick={() => setEditing(it.occ)} />
+											) : (
+												<TripRow key={it.key} trip={it.trip} start={it.start} end={it.end} />
+											),
+										)}
+									</ul>
+								)}
+							</section>
+						))}
+					</div>
 				</div>
 			)}
 
@@ -177,29 +179,35 @@ function EventRow({ occ, day, onClick }: { occ: Occurrence; day: Date; onClick: 
 	const start = new Date(occ.occurrence_start);
 	const startsBefore = start < startOfDay(day);
 	return (
-		<li>
+		<li className="min-w-0">
 			<button
-				className="w-full text-left flex items-stretch gap-2 rounded-lg hover:bg-base-200 p-1.5 -m-0.5 transition"
+				className="w-full min-w-0 text-left flex items-stretch gap-2 rounded-lg hover:bg-base-200 p-1.5 -m-0.5 transition"
 				onClick={onClick}
 			>
 				<span className="w-1 rounded-full shrink-0" style={{ backgroundColor: occ.user_color }} />
 				<span className="min-w-0 flex-1">
-					<span className="flex items-center gap-1 text-xs text-base-content/60">
-						{occ.all_day ? 'Journée' : startsBefore ? `→ ${time(occ.occurrence_end)}` : `${time(start)} – ${time(occ.occurrence_end)}`}
-						{occ.recurrence && <Repeat size={11} />}
-						{occ.private && <Lock size={11} />}
-						{occ.feed_id && <span className="badge badge-ghost badge-xs">importé</span>}
+					<span className="flex items-center justify-between gap-2 mb-1">
+						<span className="text-xs text-base-content/60 whitespace-nowrap">
+							{occ.all_day ? 'Journée' : startsBefore ? `→ ${time(occ.occurrence_end)}` : `${time(start)} – ${time(occ.occurrence_end)}`}
+						</span>
+						<Avatar userId={occ.user_id} name={occ.user_name} color={occ.user_color} size="xs" />
 					</span>
 					<span className="block text-sm font-medium leading-snug break-words">
 						{EVENT_CATEGORIES[occ.category]?.emoji} {occ.title}
 					</span>
+					{(occ.recurrence || occ.private || occ.feed_id) && (
+						<span className="flex flex-wrap items-center gap-1 mt-1 text-base-content/60">
+							{occ.recurrence && <Repeat size={11} className="shrink-0" aria-label="Récurrent" />}
+							{occ.private && <Lock size={11} className="shrink-0" aria-label="Privé" />}
+							{occ.feed_id && <span className="badge badge-ghost badge-xs">importé</span>}
+						</span>
+					)}
 					{occ.location && (
-						<span className="flex items-center gap-1 text-xs text-base-content/50 truncate">
-							<MapPin size={11} /> {occ.location}
+						<span className="flex items-center gap-1 mt-1 text-xs text-base-content/50">
+							<MapPin size={11} className="shrink-0" /> <span className="truncate">{occ.location}</span>
 						</span>
 					)}
 				</span>
-				<Avatar userId={occ.user_id} name={occ.user_name} color={occ.user_color} size="xs" />
 			</button>
 		</li>
 	);
@@ -207,20 +215,23 @@ function EventRow({ occ, day, onClick }: { occ: Occurrence; day: Date; onClick: 
 
 function TripRow({ trip, start, end }: { trip: Trip; start: Date; end: Date }) {
 	return (
-		<li className="flex items-stretch gap-2 p-1.5 -m-0.5 rounded-lg bg-base-200/60">
+		<li className="min-w-0 flex items-stretch gap-2 p-1.5 -m-0.5 rounded-lg bg-base-200/60">
 			<span className="w-1 rounded-full shrink-0" style={{ backgroundColor: trip.car_color }} />
 			<span className="min-w-0 flex-1">
-				<span className="text-xs text-base-content/60">
-					{time(start)} – {trip.status === 'ongoing' && !trip.end_at ? '?' : time(end)}
-					{trip.status === 'planned' && ' · réservée'}
-					{trip.status === 'ongoing' && ' · en cours'}
+				<span className="flex items-center justify-between gap-2 mb-1">
+					<span className="text-xs text-base-content/60 whitespace-nowrap">
+						{time(start)} – {trip.status === 'ongoing' && !trip.end_at ? '?' : time(end)}
+					</span>
+					<Avatar userId={trip.user_id} name={trip.user_name} color={trip.user_color} size="xs" />
 				</span>
-				<span className="block text-sm font-medium">
+				{(trip.status === 'planned' || trip.status === 'ongoing') && (
+					<span className="block text-xs text-base-content/60 mb-1">{trip.status === 'planned' ? 'Réservée' : 'En cours'}</span>
+				)}
+				<span className="block text-sm font-medium leading-snug break-words">
 					🚗 {trip.car_name}
 					{trip.destination && <span className="font-normal text-base-content/60"> · {trip.destination}</span>}
 				</span>
 			</span>
-			<Avatar userId={trip.user_id} name={trip.user_name} color={trip.user_color} size="xs" />
 		</li>
 	);
 }

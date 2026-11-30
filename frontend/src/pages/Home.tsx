@@ -6,13 +6,12 @@ import { CalendarPlus, ChevronRight, ShoppingCart, TriangleAlert } from 'lucide-
 import { get } from '../lib/api';
 import { EVENT_CATEGORIES, ago, dayLabel, range } from '../lib/format';
 import { useMe } from '../lib/hooks';
-import type { Dashboard, HomeOverview } from '../lib/types';
+import type { Dashboard } from '../lib/types';
 import { CarCard } from '../components/CarCard';
 import { EventModal } from '../components/EventModal';
 import { Avatar, ErrorBox, Loading } from '../components/ui';
 import { IssueFormModal, IssueRow } from './Issues';
 import { NoteCard } from './Notes';
-import { PoolSummary } from './House';
 import { ExpiryBadge } from './Inventory';
 
 function greeting(): string {
@@ -46,7 +45,6 @@ export default function Home() {
 		queryFn: () => get<Dashboard>(`/dashboard?day_start=${startOfDay(new Date()).toISOString()}`),
 		refetchInterval: 60_000,
 	});
-	const home = useQuery({ queryKey: ['home'], queryFn: () => get<HomeOverview>('/home'), staleTime: 60_000 });
 	const [reporting, setReporting] = useState(false);
 	const [addingEvent, setAddingEvent] = useState(false);
 
@@ -74,8 +72,6 @@ export default function Home() {
 					<TriangleAlert size={22} /> Signaler un souci
 				</button>
 			</div>
-
-			{home.data?.iot_configured && <PoolSummary home={home.data} compact />}
 
 			<Link to="/shopping" className="flex items-center gap-3 rounded-box bg-base-100 border border-base-300 p-3 hover:border-primary transition">
 				<div className="w-10 h-10 rounded-xl grid place-items-center bg-secondary/15 text-secondary shrink-0">
