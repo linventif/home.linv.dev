@@ -75,6 +75,9 @@ async fn overview(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Va
             "notes": count(&s, "SELECT COUNT(*) FROM notes").await,
             "issues_open": count(&s, "SELECT COUNT(*) FROM issues WHERE status != 'resolved'").await,
             "issues": count(&s, "SELECT COUNT(*) FROM issues").await,
+            "devices": count(&s, "SELECT COUNT(*) FROM devices").await,
+            "shopping": count(&s, "SELECT COUNT(*) FROM shopping_items WHERE cleared = 0 AND checked = 0").await,
+            "clips": count(&s, "SELECT COUNT(*) FROM clips").await,
         }
     })))
 }

@@ -28,6 +28,7 @@ COPY --from=server /app/backend/target/release/home-hub /usr/local/bin/home-hub
 COPY --from=web /app/frontend/dist /app/public
 ENV STATIC_DIR=/app/public \
     DATABASE_URL=sqlite:///data/home.db \
+    UPLOAD_DIR=/data/uploads \
     BIND_ADDR=0.0.0.0:8080 \
     RUST_LOG=home_hub=info,tower_http=warn
 USER hub

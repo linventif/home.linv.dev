@@ -8,10 +8,15 @@ bord admin / debug pour PC.
 - **Agenda commun** : les emplois du temps de chacun (récurrences, événements privés « Occupé »),
   import des agendas externes (lien ICS Google / Outlook / Pronote…) et abonnement ICS pour voir l'agenda
   de la maison dans le calendrier du téléphone.
-- **Notes communes** : notes libres et listes à cocher (courses…), épinglables sur l'accueil.
+- **Liste de courses partagée** : ajout rapide (« 2 lait »), rayon deviné d'après l'historique, suggestions,
+  cases à cocher en magasin, synchro en direct.
+- **Notes communes** : notes libres et listes à cocher, épinglables sur l'accueil.
+- **Partage** : textes, liens et photos à se passer (bouton « Copier », Ctrl+V d'une image, photos réduites
+  avant l'envoi).
 - **Signalements** : « cuisine pas rangée », « plus de PQ », pannes… avec statut, assignation, commentaires.
 - **Maison connectée** : capteurs de la piscine via l'API du sous-module [`modules/iot`](modules/iot)
-  (firmware ESP32 dans [`modules/auto-pool-pump`](modules/auto-pool-pump)).
+  (firmware ESP32 dans [`modules/auto-pool-pump`](modules/auto-pool-pump)), et appareils enregistrés dans
+  l'admin (clé par appareil, état publié, actions déclenchées depuis l'appli).
 - **Connexion** : identifiant + mot de passe, passkey (empreinte / code du téléphone) ; code par e-mail en
   option si un SMTP est configuré. Les comptes sont créés par l'admin (Admin → Membres).
 - **API** REST + jetons d'API personnels (`Authorization: Bearer hub_…`) pour la domotique et les scripts.
@@ -66,6 +71,9 @@ d'API).
 | Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
 | Notes          | `GET/POST /notes`, `PATCH/DELETE /notes/{id}`                                                                       |
 | Signalements   | `GET/POST /issues`, `PATCH/DELETE /issues/{id}`, `POST /issues/{id}/comments`                                       |
+| Courses        | `GET/POST /shopping`, `PATCH/DELETE /shopping/{id}`, `POST /shopping/clear`, `GET /shopping/suggestions`            |
+| Partage        | `GET/POST /clips` (texte), `POST /clips/upload` (multipart `file` + `text`), `GET /clips/{id}/file`, `PATCH/DELETE /clips/{id}` |
+| Appareils      | `GET /devices`, `POST /devices/{id}/actions/{key}`, `GET /devices/{id}/commands`, `GET /devices/{id}/history` ; admin : `/admin/devices` |
 | Maison         | `GET /home`, `GET /home/pool/history?hours=24`                                                                      |
 | Admin          | `/admin/overview`, `/admin/users`, `/admin/sessions`, `/admin/requests`, `/admin/outbox`, `/admin/activity`, `/admin/settings`, `GET /admin/backup` |
 | Santé          | `GET /health`                                                                                                       |
@@ -75,6 +83,21 @@ Exemple (domotique) : savoir si la Clio est dispo.
 ```bash
 curl -s -H "Authorization: Bearer $HUB_TOKEN" https://home.linv.dev/api/cars | jq '.[] | {name, sortie: (.current != null)}'
 ```
+
+## Appareils connectés
+
+Un admin enregistre l'appareil dans **Admin → Appareils** (nom, type, actions possibles avec données JSON
+facultatives) : le hub génère une clé `dev_…` affichée une seule fois, avec des exemples curl et ESP32.
+L'appareil appelle ensuite régulièrement (10 à 30 s) :
+
+```text
+POST /api/device/report              Authorization: Bearer dev_…   {"state": {"poolTemp": 24.5}}
+  → {"commands": [{"id": "…", "action": "pump_on", "payload": {"forceState": "ON"}}]}
+POST /api/device/commands/{id}/ack   {"ok": true, "result": "pompe allumée"}
+```
+
+Sans nouvelles depuis 3 minutes, l'appareil apparaît hors ligne ; une action non récupérée en 10 minutes
+expire. L'historique d'état est gardé 30 jours.
 
 ## Installer l'appli sur Android
 

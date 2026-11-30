@@ -13,6 +13,8 @@ import Issues from './pages/Issues';
 import IssueDetail from './pages/IssueDetail';
 import House from './pages/House';
 import Profile from './pages/Profile';
+import Shopping from './pages/Shopping';
+import Share from './pages/Share';
 
 // L'admin (surtout utilisé sur PC) est chargé à part pour alléger l'appli mobile.
 const Admin = lazy(() => import('./pages/admin/Admin'));
@@ -38,6 +40,8 @@ export default function App() {
 				<Route path="notes" element={<Notes />} />
 				<Route path="issues" element={<Issues />} />
 				<Route path="issues/:id" element={<IssueDetail />} />
+				<Route path="shopping" element={<Shopping />} />
+				<Route path="share" element={<Share />} />
 				<Route path="house" element={<House />} />
 				<Route path="profile" element={<Profile />} />
 				<Route

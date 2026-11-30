@@ -12,7 +12,7 @@ use sqlx::FromRow;
 use crate::{
     auth::CurrentUser,
     error::AppResult,
-    routes::{calendar, cars, issues, notes},
+    routes::{calendar, cars, issues, notes, shopping},
     state::AppState,
 };
 
@@ -80,6 +80,8 @@ struct Dashboard {
     events: Vec<calendar::Occurrence>,
     open_issues: Vec<issues::Issue>,
     pinned_notes: Vec<notes::Note>,
+    /// Articles encore à acheter.
+    shopping: Vec<String>,
     activity: Vec<ActivityEntry>,
 }
 
@@ -106,5 +108,7 @@ async fn dashboard(State(s): State<AppState>, u: CurrentUser, Query(q): Query<Da
     let pinned_notes = notes::fetch_notes(&s, false).await?.into_iter().filter(|n| n.pinned).take(6).collect();
     let activity = fetch_activity(&s, 15, false).await?;
 
-    Ok(Json(Dashboard { cars: car_list, events, open_issues, pinned_notes, activity }))
+    let shopping = shopping::active_items(&s).await?.into_iter().filter(|i| !i.checked).map(|i| i.name).collect();
+
+    Ok(Json(Dashboard { cars: car_list, events, open_issues, pinned_notes, shopping, activity }))
 }

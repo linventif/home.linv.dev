@@ -92,3 +92,44 @@ export const STATUSES: Record<string, { label: string; badge: string }> = {
 };
 
 export const COLORS = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22c55e', '#0ea5e9', '#64748b'];
+
+/** Rayons, dans l'ordre d'un parcours de magasin. */
+export const SHOPPING_CATEGORIES: Record<string, { label: string; emoji: string }> = {
+	produce: { label: 'Fruits & légumes', emoji: '🥕' },
+	bakery: { label: 'Boulangerie', emoji: '🥖' },
+	fresh: { label: 'Frais & crèmerie', emoji: '🧀' },
+	meat: { label: 'Viande & poisson', emoji: '🥩' },
+	grocery: { label: 'Épicerie', emoji: '🥫' },
+	frozen: { label: 'Surgelés', emoji: '🧊' },
+	drinks: { label: 'Boissons', emoji: '🥤' },
+	hygiene: { label: 'Hygiène', emoji: '🧴' },
+	household: { label: 'Maison & ménage', emoji: '🧽' },
+	baby: { label: 'Bébé', emoji: '🍼' },
+	pets: { label: 'Animaux', emoji: '🐾' },
+	other: { label: 'Autre', emoji: '🛒' },
+};
+
+export function fileSize(bytes: number | null): string {
+	if (bytes == null) return '';
+	if (bytes < 1024) return `${bytes} o`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} Ko`;
+	return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+}
+
+export const DEVICE_KINDS: Record<string, { label: string; emoji: string }> = {
+	pool: { label: 'Piscine', emoji: '🏊' },
+	sensor: { label: 'Capteur', emoji: '🌡️' },
+	switch: { label: 'Prise / relais', emoji: '🔌' },
+	light: { label: 'Lumière', emoji: '💡' },
+	heating: { label: 'Chauffage', emoji: '🔥' },
+	camera: { label: 'Caméra', emoji: '📷' },
+	other: { label: 'Autre', emoji: '📟' },
+};
+
+export const COMMAND_STATUS: Record<string, { label: string; badge: string }> = {
+	pending: { label: 'En attente', badge: 'badge-warning' },
+	delivered: { label: 'Reçue', badge: 'badge-info' },
+	done: { label: 'Faite', badge: 'badge-success' },
+	failed: { label: 'Échec', badge: 'badge-error' },
+	expired: { label: 'Expirée', badge: 'badge-ghost' },
+};

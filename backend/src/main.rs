@@ -142,6 +142,7 @@ fn spawn_background_jobs(state: AppState) {
             let now = util::now();
             let _ = sqlx::query("DELETE FROM sessions WHERE expires_at < ?").bind(now).execute(&state.db).await;
             let _ = sqlx::query("DELETE FROM email_codes WHERE expires_at < ?").bind(now).execute(&state.db).await;
+            routes::devices::cleanup(&state).await;
             let _ = sqlx::query("DELETE FROM activity WHERE created_at < ?")
                 .bind(now - chrono::Duration::days(365))
                 .execute(&state.db)
@@ -156,6 +157,10 @@ async fn log_requests(State(s): State<AppState>, req: Request, next: Next) -> Re
     let path = req.uri().path().to_string();
     let started = std::time::Instant::now();
     let res = next.run(req).await;
+    // Les rapports réguliers des appareils noieraient le journal : on ne garde que leurs erreurs.
+    if path == "/device/report" && res.status().is_success() {
+        return res;
+    }
     // Le jeton du flux ICS est dans l'URL : on ne le garde pas dans le journal.
     let path = if path.starts_with("/calendar/ics/") { "/calendar/ics/…".into() } else { path };
     s.log_request(state::RequestLogEntry {

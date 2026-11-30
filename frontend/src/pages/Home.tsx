@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { startOfDay } from 'date-fns';
-import { CalendarPlus, ChevronRight, TriangleAlert } from 'lucide-react';
+import { CalendarPlus, ChevronRight, ShoppingCart, TriangleAlert } from 'lucide-react';
 import { get } from '../lib/api';
 import { EVENT_CATEGORIES, ago, dayLabel, range } from '../lib/format';
 import { useMe } from '../lib/hooks';
@@ -75,6 +75,19 @@ export default function Home() {
 			</div>
 
 			{home.data?.iot_configured && <PoolSummary home={home.data} compact />}
+
+			<Link to="/shopping" className="flex items-center gap-3 rounded-box bg-base-100 border border-base-300 p-3 hover:border-primary transition">
+				<div className="w-10 h-10 rounded-xl grid place-items-center bg-secondary/15 text-secondary shrink-0">
+					<ShoppingCart size={20} />
+				</div>
+				<div className="min-w-0 flex-1">
+					<div className="font-medium">
+						{d.shopping.length === 0 ? 'Liste de courses vide' : `${d.shopping.length} article${d.shopping.length > 1 ? 's' : ''} à acheter`}
+					</div>
+					{d.shopping.length > 0 && <div className="text-xs text-base-content/60 truncate">{d.shopping.slice(0, 8).join(', ')}</div>}
+				</div>
+				<ChevronRight size={18} className="opacity-50" />
+			</Link>
 
 			{d.cars.length > 0 && (
 				<Section title="Voitures" to="/cars">

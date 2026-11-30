@@ -2,11 +2,14 @@ pub mod account;
 pub mod admin;
 pub mod auth;
 pub mod calendar;
+pub mod clips;
 pub mod cars;
 pub mod dashboard;
+pub mod devices;
 pub mod home;
 pub mod issues;
 pub mod notes;
+pub mod shopping;
 
 use axum::{Json, Router, routing::get};
 use serde_json::json;
@@ -18,12 +21,16 @@ pub fn api_router() -> Router<AppState> {
         .route("/health", get(|| async { Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") })) }))
         .nest("/auth", auth::router())
         .nest("/account", account::router())
-        .nest("/admin", admin::router())
+        .nest("/admin", admin::router().merge(devices::admin_router()))
         .merge(dashboard::router())
         .merge(cars::router())
         .merge(calendar::router())
         .merge(calendar::public_router())
         .merge(notes::router())
+        .merge(shopping::router())
+        .merge(clips::router())
+        .merge(devices::member_router())
+        .merge(devices::device_router())
         .merge(issues::router())
         .merge(home::router())
         .fallback(|| async { AppError::not_found("Route d'API inconnue") })

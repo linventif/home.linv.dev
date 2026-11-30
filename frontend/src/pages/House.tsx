@@ -5,7 +5,8 @@ import { differenceInHours } from 'date-fns';
 import { Power, Thermometer, Waves } from 'lucide-react';
 import { get } from '../lib/api';
 import { ago, fmt } from '../lib/format';
-import type { HomeOverview, PoolReading } from '../lib/types';
+import type { Device, HomeOverview, PoolReading } from '../lib/types';
+import { DeviceCard } from '../components/DeviceCard';
 import { Empty, ErrorBox, Loading, PageHeader } from '../components/ui';
 
 const MODE: Record<string, string> = { AUTO: 'Automatique', ON: 'Forcée allumée', OFF: 'Forcée éteinte' };
@@ -52,6 +53,7 @@ export function PoolSummary({ home, compact = false }: { home: HomeOverview; com
 
 export default function House() {
 	const home = useQuery({ queryKey: ['home'], queryFn: () => get<HomeOverview>('/home'), refetchInterval: 30_000 });
+	const devices = useQuery({ queryKey: ['devices'], queryFn: () => get<Device[]>('/devices'), refetchInterval: 10_000 });
 	const [hours, setHours] = useState(24);
 	const history = useQuery({
 		queryKey: ['pool-history', hours],
@@ -64,9 +66,16 @@ export default function House() {
 			<PageHeader title="Maison connectée" subtitle="Capteurs et équipements" />
 			{home.isPending && <Loading />}
 			{home.isError && <ErrorBox error={home.error} />}
-			{home.data && !home.data.iot_configured && (
-				<Empty icon="🔌" title="Aucune API domotique configurée">
-					<p className="text-sm">Un admin peut renseigner l'URL de l'API IoT dans Admin → Réglages.</p>
+			{devices.data && devices.data.length > 0 && (
+				<div className="grid gap-3 sm:grid-cols-2 mb-4">
+					{devices.data.map((d) => (
+						<DeviceCard key={d.id} device={d} />
+					))}
+				</div>
+			)}
+			{home.data && !home.data.iot_configured && devices.data?.length === 0 && (
+				<Empty icon="🔌" title="Aucun appareil connecté">
+					<p className="text-sm">Un admin peut enregistrer un appareil dans Admin → Appareils.</p>
 				</Empty>
 			)}
 			{home.data?.iot_configured && (

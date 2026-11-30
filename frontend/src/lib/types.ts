@@ -167,6 +167,7 @@ export interface Dashboard {
 	events: Occurrence[];
 	open_issues: Issue[];
 	pinned_notes: Note[];
+	shopping: string[];
 	activity: Activity[];
 }
 
@@ -183,4 +184,74 @@ export interface HomeOverview {
 	iot_configured: boolean;
 	pool: PoolReading | null;
 	error?: string;
+}
+
+export interface ShoppingItem {
+	id: string;
+	name: string;
+	quantity: string | null;
+	category: string;
+	note: string | null;
+	added_by: string | null;
+	added_by_name: string | null;
+	added_by_color: string | null;
+	checked: boolean;
+	checked_by_name: string | null;
+	checked_at: string | null;
+	created_at: string;
+}
+
+export interface ShoppingSuggestion {
+	name: string;
+	category: string;
+	count: number;
+}
+
+export interface Clip {
+	id: string;
+	kind: 'text' | 'file';
+	text: string | null;
+	file_name: string | null;
+	mime: string | null;
+	size: number | null;
+	pinned: boolean;
+	created_by: string | null;
+	created_by_name: string | null;
+	created_by_color: string | null;
+	created_at: string;
+}
+
+export interface DeviceAction {
+	key: string;
+	label: string;
+	payload?: unknown;
+	confirm?: boolean;
+}
+
+export interface Device {
+	id: string;
+	name: string;
+	kind: string;
+	description: string | null;
+	actions: DeviceAction[];
+	online: boolean;
+	last_seen_at: string | null;
+	last_state: Record<string, unknown> | unknown[] | string | number | boolean | null;
+	disabled: boolean;
+	created_at: string;
+	token_prefix?: string;
+	last_ip?: string | null;
+}
+
+export interface DeviceCommand {
+	id: string;
+	device_id: string;
+	action: string;
+	payload: string | null;
+	status: 'pending' | 'delivered' | 'done' | 'failed' | 'expired';
+	result: string | null;
+	requested_by_name: string | null;
+	created_at: string;
+	delivered_at: string | null;
+	completed_at: string | null;
 }

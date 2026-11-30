@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { NavLink, Route, Routes } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Database, Download, Gauge, Mail, RefreshCw, Settings, Shield, Trash2, UserPlus, Users } from 'lucide-react';
+import { Activity, Cpu, Database, Download, Gauge, Mail, RefreshCw, Settings, Shield, Trash2, UserPlus, Users } from 'lucide-react';
+import DevicesTab from './Devices';
 import { del, get, patch, post, put } from '../../lib/api';
 import { COLORS, ago, fmt } from '../../lib/format';
 import { useAction, useMe } from '../../lib/hooks';
@@ -11,6 +12,7 @@ import { Avatar, ColorPicker, ErrorBox, Field, Loading, Modal, PageHeader } from
 const TABS = [
 	{ to: '', label: "Vue d'ensemble", icon: Gauge, end: true },
 	{ to: 'users', label: 'Membres', icon: Users },
+	{ to: 'devices', label: 'Appareils', icon: Cpu },
 	{ to: 'sessions', label: 'Sessions', icon: Shield },
 	{ to: 'requests', label: 'Requêtes', icon: Activity },
 	{ to: 'mail', label: 'E-mails', icon: Mail },
@@ -32,6 +34,7 @@ export default function Admin() {
 			<Routes>
 				<Route index element={<Overview />} />
 				<Route path="users" element={<UsersTab />} />
+				<Route path="devices" element={<DevicesTab />} />
 				<Route path="sessions" element={<SessionsTab />} />
 				<Route path="requests" element={<RequestsTab />} />
 				<Route path="mail" element={<MailTab />} />
@@ -70,6 +73,9 @@ const COUNT_LABELS: Record<string, string> = {
 	notes: 'Notes',
 	issues_open: 'Signalements ouverts',
 	issues: 'Signalements (total)',
+	devices: 'Appareils',
+	shopping: 'Articles à acheter',
+	clips: 'Éléments partagés',
 };
 
 function uptime(s: number) {

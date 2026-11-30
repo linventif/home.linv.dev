@@ -1,20 +1,59 @@
+import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { CalendarDays, Car, Home, House, LayoutDashboard, NotebookPen, TriangleAlert } from 'lucide-react';
+import {
+	CalendarDays,
+	Car,
+	ClipboardList,
+	Ellipsis,
+	Home,
+	House,
+	LayoutDashboard,
+	NotebookPen,
+	ShoppingCart,
+	TriangleAlert,
+	User,
+	Waves,
+	type LucideIcon,
+} from 'lucide-react';
 import type { Me } from '../lib/types';
-import { Avatar } from './ui';
+import { Avatar, Modal } from './ui';
 import { PasskeyPrompt } from './PasskeyPrompt';
 
-const NAV = [
+type Item = { to: string; label: string; icon: LucideIcon; end?: boolean };
+
+// Barre du bas (mobile) : les écrans du quotidien, le reste dans « Plus ».
+const DOCK: Item[] = [
 	{ to: '/', label: 'Accueil', icon: Home, end: true },
 	{ to: '/cars', label: 'Voitures', icon: Car },
 	{ to: '/agenda', label: 'Agenda', icon: CalendarDays },
-	{ to: '/notes', label: 'Notes', icon: NotebookPen },
+	{ to: '/shopping', label: 'Courses', icon: ShoppingCart },
 	{ to: '/issues', label: 'Signaler', icon: TriangleAlert },
+];
+
+const MORE: Item[] = [
+	{ to: '/notes', label: 'Notes', icon: NotebookPen },
+	{ to: '/share', label: 'Partage', icon: ClipboardList },
+	{ to: '/house', label: 'Maison connectée', icon: Waves },
+	{ to: '/profile', label: 'Mon profil', icon: User },
+];
+
+const SIDEBAR: Item[] = [
+	{ to: '/', label: 'Accueil', icon: Home, end: true },
+	{ to: '/cars', label: 'Voitures', icon: Car },
+	{ to: '/agenda', label: 'Agenda', icon: CalendarDays },
+	{ to: '/shopping', label: 'Courses', icon: ShoppingCart },
+	{ to: '/notes', label: 'Notes', icon: NotebookPen },
+	{ to: '/issues', label: 'Signalements', icon: TriangleAlert },
+	{ to: '/share', label: 'Partage', icon: ClipboardList },
+	{ to: '/house', label: 'Maison connectée', icon: Waves },
 ];
 
 export default function Layout({ me }: { me: Me }) {
 	const { pathname } = useLocation();
+	const [more, setMore] = useState(false);
 	const isAdmin = pathname.startsWith('/admin');
+	const moreItems = me.role === 'admin' ? [...MORE, { to: '/admin', label: 'Admin / debug', icon: LayoutDashboard }] : MORE;
+	const moreActive = moreItems.some((i) => pathname.startsWith(i.to));
 
 	return (
 		<div className="min-h-dvh bg-base-200 lg:flex">
@@ -24,18 +63,13 @@ export default function Layout({ me }: { me: Me }) {
 					<House className="text-primary" /> Maison
 				</div>
 				<ul className="menu w-full gap-1 p-0">
-					{NAV.map((n) => (
+					{SIDEBAR.map((n) => (
 						<li key={n.to}>
 							<NavLink to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'menu-active' : '')}>
-								<n.icon size={18} /> {n.label === 'Signaler' ? 'Signalements' : n.label}
+								<n.icon size={18} /> {n.label}
 							</NavLink>
 						</li>
 					))}
-					<li>
-						<NavLink to="/house" className={({ isActive }) => (isActive ? 'menu-active' : '')}>
-							<House size={18} /> Maison connectée
-						</NavLink>
-					</li>
 					{me.role === 'admin' && (
 						<li>
 							<NavLink to="/admin" className={({ isActive }) => (isActive ? 'menu-active' : '')}>
@@ -61,8 +95,8 @@ export default function Layout({ me }: { me: Me }) {
 							<House className="text-primary" size={22} /> Maison
 						</NavLink>
 						<div className="flex items-center gap-1">
-							<NavLink to="/house" className="btn btn-ghost btn-sm btn-circle" aria-label="Maison connectée">
-								🏊
+							<NavLink to="/share" className="btn btn-ghost btn-sm btn-circle" aria-label="Partage">
+								<ClipboardList size={20} />
 							</NavLink>
 							<NavLink to="/profile" aria-label="Mon profil">
 								<Avatar name={me.name} color={me.color} />
@@ -78,14 +112,33 @@ export default function Layout({ me }: { me: Me }) {
 
 				{/* Barre de navigation du bas (mobile) */}
 				<nav className="dock dock-md lg:hidden bg-base-100 border-t border-base-300 z-30 pb-[env(safe-area-inset-bottom)] h-auto">
-					{NAV.map((n) => (
+					{DOCK.map((n) => (
 						<NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `py-2 ${isActive ? 'dock-active text-primary' : ''}`}>
 							<n.icon size={22} />
 							<span className="dock-label">{n.label}</span>
 						</NavLink>
 					))}
+					<button className={`py-2 ${moreActive ? 'dock-active text-primary' : ''}`} onClick={() => setMore(true)}>
+						<Ellipsis size={22} />
+						<span className="dock-label">Plus</span>
+					</button>
 				</nav>
 			</div>
+
+			<Modal open={more} onClose={() => setMore(false)} title="Plus">
+				<div className="grid grid-cols-2 gap-2">
+					{moreItems.map((n) => (
+						<NavLink
+							key={n.to}
+							to={n.to}
+							onClick={() => setMore(false)}
+							className={({ isActive }) => `btn h-auto py-4 flex-col gap-2 ${isActive ? 'btn-primary' : 'btn-soft'}`}
+						>
+							<n.icon size={24} /> {n.label}
+						</NavLink>
+					))}
+				</div>
+			</Modal>
 		</div>
 	);
 }

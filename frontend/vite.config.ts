@@ -30,6 +30,7 @@ export default defineConfig({
 				shortcuts: [
 					{ name: 'Prendre une voiture', url: '/cars', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
 					{ name: 'Signaler un problème', url: '/issues?new=1', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
+					{ name: 'Liste de courses', url: '/shopping', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
 				],
 			},
 			workbox: {
