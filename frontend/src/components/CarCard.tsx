@@ -22,6 +22,8 @@ function roundUp(d: Date): Date {
 export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?: boolean }) {
 	const me = useMe().data!;
 	const [modal, setModal] = useState<null | 'take' | 'return' | 'reserve'>(null);
+	const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+	const photoUrl = car.photo_at ? `/api/cars/${car.id}/photo?v=${encodeURIComponent(car.photo_at)}` : null;
 	const cur = car.current;
 	const mine = cur?.user_id === me.id;
 	const next = car.upcoming[0];
@@ -31,16 +33,13 @@ export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?
 	return (
 		<div className="card bg-base-100 shadow-sm border border-base-300 overflow-hidden">
 			<div className="h-1.5" style={{ backgroundColor: car.color }} />
-			{car.photo_at && (
-				<Link to={`/cars/${car.id}`}>
-					<img src={`/api/cars/${car.id}/photo?v=${encodeURIComponent(car.photo_at)}`} alt={car.name} className={`w-full object-cover ${compact ? 'h-32' : 'h-44'}`} loading="lazy" />
-				</Link>
-			)}
 			<div className="card-body p-4 gap-3">
 				<div className="flex items-start justify-between gap-2">
 					<Link to={`/cars/${car.id}`} className="flex items-center gap-3 min-w-0">
-						<div className="w-11 h-11 rounded-xl grid place-items-center text-white shrink-0" style={{ backgroundColor: car.color }}>
-							<CarIcon size={22} />
+						<div className="w-11 h-11 rounded-xl overflow-hidden grid place-items-center text-white shrink-0" style={{ backgroundColor: car.color }}>
+							{photoUrl && photoUrl !== failedPhotoUrl ? (
+								<img src={photoUrl} alt={car.name} className="w-full h-full object-cover" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} />
+							) : <CarIcon size={22} />}
 						</div>
 						<div className="min-w-0">
 							<div className="font-semibold text-lg leading-tight truncate">{car.name}</div>
