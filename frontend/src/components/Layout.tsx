@@ -25,14 +25,13 @@ type Item = { to: string; label: string; icon: LucideIcon; end?: boolean; featur
 
 // Barre du bas (mobile) : les écrans du quotidien, le reste dans « Plus ».
 const DOCK: Item[] = [
-	{ to: '/', label: 'Accueil', icon: Home, end: true },
 	{ to: '/cars', label: 'Voitures', icon: Car, feature: 'cars' },
 	{ to: '/agenda', label: 'Agenda', icon: CalendarDays, feature: 'agenda' },
 	{ to: '/shopping', label: 'Courses', icon: ShoppingCart, feature: 'shopping' },
-	{ to: '/issues', label: 'Signaler', icon: TriangleAlert, feature: 'issues' },
 ];
 
 const MORE: Item[] = [
+	{ to: '/issues', label: 'Signaler', icon: TriangleAlert, feature: 'issues' },
 	{ to: '/inventory', label: 'Inventaire', icon: Package, feature: 'inventory' },
 	{ to: '/notes', label: 'Notes', icon: NotebookPen, feature: 'notes' },
 	{ to: '/vault', label: 'Coffre', icon: KeyRound, feature: 'vault' },
@@ -61,10 +60,16 @@ export default function Layout({ me }: { me: Me }) {
 	const isAgenda = pathname.startsWith('/agenda');
 	const allowed = (i: Item) => !i.feature || me.features.includes(i.feature);
 	const dock = DOCK.filter(allowed);
+	const leftDock = dock.filter((i) => i.to !== '/shopping');
+	const rightDock = dock.filter((i) => i.to === '/shopping');
+	// Remplit les groupes disponibles sans décaler le bouton central pour les comptes limités.
+	if (leftDock.length === 0) {
+		leftDock.push(rightDock.shift() ?? { to: '/profile', label: 'Mon profil', icon: User });
+	}
 	const sidebar = SIDEBAR.filter(allowed);
 	const more = MORE.filter(allowed);
 	const moreItems = me.role === 'admin' ? [...more, { to: '/admin', label: 'Admin / debug', icon: LayoutDashboard }] : more;
-	const moreActive = moreItems.some((i) => pathname.startsWith(i.to));
+	const moreActive = moreItems.some((i) => pathname.startsWith(i.to)) && !leftDock.some((i) => pathname.startsWith(i.to));
 
 	return (
 		<div className="min-h-dvh bg-base-200 lg:flex">
@@ -124,17 +129,27 @@ export default function Layout({ me }: { me: Me }) {
 				</main>
 
 				{/* Barre de navigation du bas (mobile) */}
-				<nav className="dock dock-md lg:hidden bg-base-100 border-t border-base-300 z-30 pb-[env(safe-area-inset-bottom)] h-auto">
-					{dock.map((n) => (
-						<NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `py-2 ${isActive ? 'dock-active text-primary' : ''}`}>
-							<n.icon size={22} />
-							<span className="dock-label">{n.label}</span>
-						</NavLink>
-					))}
-					<button className={`py-2 ${moreActive ? 'dock-active text-primary' : ''}`} onClick={() => setMore(true)}>
-						<Ellipsis size={22} />
-						<span className="dock-label">Plus</span>
-					</button>
+				<nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)] items-end bg-base-100 border-t border-base-300 px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
+					<div className="flex min-w-0 items-end">
+						{leftDock.map((n) => <DockLink key={n.to} item={n} />)}
+					</div>
+					<NavLink to="/" end className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-box py-2 text-primary hover:bg-base-200">
+						{({ isActive }) => (
+							<>
+								<span className={`grid size-12 place-items-center rounded-full ${isActive ? 'bg-primary text-primary-content shadow-sm' : 'bg-primary/10'}`}>
+									<Home size={30} />
+								</span>
+								<span className="text-xs font-semibold leading-4">Accueil</span>
+							</>
+						)}
+					</NavLink>
+					<div className="flex min-w-0 items-end">
+						{rightDock.map((n) => <DockLink key={n.to} item={n} />)}
+						<button className={`flex min-h-18 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-box py-2 hover:bg-base-200 ${moreActive ? 'text-primary' : 'text-base-content/70'}`} onClick={() => setMore(true)} aria-expanded={moreOpen} aria-haspopup="dialog">
+							<span className={`grid h-8 w-10 place-items-center rounded-full ${moreActive ? 'bg-primary/10' : ''}`}><Ellipsis size={22} /></span>
+							<span className="text-[0.6875rem] leading-4">Plus</span>
+						</button>
+					</div>
 				</nav>
 			</div>
 
@@ -153,5 +168,18 @@ export default function Layout({ me }: { me: Me }) {
 				</div>
 			</Modal>
 		</div>
+	);
+}
+
+function DockLink({ item }: { item: Item }) {
+	return (
+		<NavLink to={item.to} end={item.end} className={({ isActive }) => `flex min-h-18 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-box py-2 hover:bg-base-200 ${isActive ? 'text-primary' : 'text-base-content/70'}`}>
+			{({ isActive }) => (
+				<>
+					<span className={`grid h-8 w-10 place-items-center rounded-full ${isActive ? 'bg-primary/10' : ''}`}><item.icon size={22} /></span>
+					<span className="text-[0.6875rem] leading-4">{item.label}</span>
+				</>
+			)}
+		</NavLink>
 	);
 }
