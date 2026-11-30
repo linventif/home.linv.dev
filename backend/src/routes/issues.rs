@@ -102,16 +102,20 @@ struct ListQuery {
     status: Option<String>,
 }
 
-pub async fn fetch_open_issues(s: &AppState) -> AppResult<Vec<Issue>> {
-    Ok(sqlx::query_as(concat!(issue_select!(), " WHERE i.status != 'resolved'
-         ORDER BY CASE i.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, i.created_at DESC"))
+const OPEN_ISSUES_SQL: &str = concat!(issue_select!(), " WHERE i.status != 'resolved'
+    ORDER BY CASE WHEN i.assigned_to = ? OR i.assigned_to IS NULL THEN 0 ELSE 1 END,
+      CASE i.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, i.created_at DESC");
+
+pub async fn fetch_open_issues(s: &AppState, viewer_id: &str) -> AppResult<Vec<Issue>> {
+    Ok(sqlx::query_as(OPEN_ISSUES_SQL)
+    .bind(viewer_id)
     .fetch_all(&s.db)
     .await?)
 }
 
-async fn list_issues(State(s): State<AppState>, _u: CurrentUser, Query(q): Query<ListQuery>) -> AppResult<Json<Vec<Issue>>> {
+async fn list_issues(State(s): State<AppState>, u: CurrentUser, Query(q): Query<ListQuery>) -> AppResult<Json<Vec<Issue>>> {
     let rows = match q.status.as_deref() {
-        None | Some("open") => fetch_open_issues(&s).await?,
+        None | Some("open") => fetch_open_issues(&s, &u.id).await?,
         Some("resolved") => {
             sqlx::query_as(concat!(issue_select!(), " WHERE i.status = 'resolved' ORDER BY i.resolved_at DESC LIMIT 100"))
                 .fetch_all(&s.db)
@@ -426,4 +430,88 @@ async fn add_comment(
         .await?;
     sqlx::query("UPDATE issues SET updated_at = ? WHERE id = ?").bind(now()).bind(&id).execute(&s.db).await?;
     Ok(StatusCode::CREATED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn test_db() -> sqlx::SqlitePool {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        for id in ["viewer", "other"] {
+            sqlx::query("INSERT INTO users (id, username, name, calendar_token, created_at) VALUES (?1, ?1, ?1, ?1, ?2)")
+                .bind(id)
+                .bind("2026-11-01T00:00:00Z")
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        db
+    }
+
+    async fn insert_issue(db: &sqlx::SqlitePool, id: &str, assignee: Option<&str>, priority: &str, status: &str, day: u32) {
+        sqlx::query("INSERT INTO issues (id, title, assigned_to, priority, status, created_at, updated_at) VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?5)")
+            .bind(id)
+            .bind(assignee)
+            .bind(priority)
+            .bind(status)
+            .bind(format!("2026-11-{day:02}T00:00:00Z"))
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    async fn open_ids(db: &sqlx::SqlitePool, viewer: &str) -> Vec<String> {
+        sqlx::query_as::<_, Issue>(OPEN_ISSUES_SQL)
+            .bind(viewer)
+            .fetch_all(db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|issue| issue.id)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn open_issues_prioritize_viewer_and_unassigned_together() {
+        let db = test_db().await;
+        for (id, assignee, priority, status, day) in [
+            ("other_high", Some("other"), "high", "open", 9),
+            ("mine_low", Some("viewer"), "low", "open", 8),
+            ("unassigned_high", None, "high", "open", 1),
+            ("mine_high", Some("viewer"), "high", "in_progress", 2),
+            ("unassigned_normal", None, "normal", "open", 4),
+            ("mine_normal", Some("viewer"), "normal", "open", 3),
+            ("unassigned_low", None, "low", "open", 7),
+            ("other_normal", Some("other"), "normal", "in_progress", 10),
+            ("resolved_unassigned", None, "high", "resolved", 11),
+            ("resolved_mine", Some("viewer"), "high", "resolved", 12),
+        ] {
+            insert_issue(&db, id, assignee, priority, status, day).await;
+        }
+        assert_eq!(open_ids(&db, "viewer").await, [
+            "mine_high", "unassigned_high", "unassigned_normal", "mine_normal", "mine_low", "unassigned_low", "other_high", "other_normal",
+        ]);
+        assert_eq!(open_ids(&db, "other").await, [
+            "other_high", "unassigned_high", "other_normal", "unassigned_normal", "unassigned_low", "mine_high", "mine_normal", "mine_low",
+        ]);
+    }
+
+    #[tokio::test]
+    async fn open_issues_sort_all_rows_before_any_display_limit() {
+        let db = test_db().await;
+        for index in 0..301 {
+            insert_issue(&db, &format!("other_{index}"), Some("other"), "high", "open", 3).await;
+        }
+        insert_issue(&db, "mine_low", Some("viewer"), "low", "open", 1).await;
+        insert_issue(&db, "unassigned_low", None, "low", "open", 2).await;
+        let ids = open_ids(&db, "viewer").await;
+        assert_eq!(ids.len(), 303);
+        assert_eq!(&ids[..2], ["unassigned_low", "mine_low"]);
+    }
 }

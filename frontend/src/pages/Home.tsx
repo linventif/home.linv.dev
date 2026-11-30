@@ -6,7 +6,7 @@ import { CalendarPlus, ChevronRight, ShoppingCart, TriangleAlert } from 'lucide-
 import { get } from '../lib/api';
 import { EVENT_CATEGORIES, ago, dayLabel, range } from '../lib/format';
 import { useMe } from '../lib/hooks';
-import type { Dashboard } from '../lib/types';
+import type { Dashboard, Issue } from '../lib/types';
 import { CarCard } from '../components/CarCard';
 import { EventModal } from '../components/EventModal';
 import { Avatar, ErrorBox, Loading } from '../components/ui';
@@ -38,10 +38,25 @@ function Section({ title, to, children }: { title: string; to?: string; children
 	);
 }
 
+function IssueSection({ issues, title = 'À faire à la maison' }: { issues: Issue[]; title?: string }) {
+	if (issues.length === 0) return null;
+	return (
+		<Section title={title} to="/issues">
+			<ul className="flex flex-col gap-2">
+				{issues.slice(0, 4).map((i) => (
+					<li key={i.id}>
+						<IssueRow issue={i} />
+					</li>
+				))}
+			</ul>
+		</Section>
+	);
+}
+
 export default function Home() {
 	const me = useMe().data!;
 	const dash = useQuery({
-		queryKey: ['dashboard'],
+		queryKey: ['dashboard', me.id],
 		queryFn: () => get<Dashboard>(`/dashboard?day_start=${startOfDay(new Date()).toISOString()}`),
 		refetchInterval: 60_000,
 	});
@@ -52,6 +67,8 @@ export default function Home() {
 	if (dash.isError) return <ErrorBox error={dash.error} retry={() => dash.refetch()} />;
 	const d = dash.data;
 	const firstName = me.name.split(' ')[0];
+	const priorityIssues = d.open_issues.filter((i) => i.assigned_to === null || i.assigned_to === me.id);
+	const otherIssues = d.open_issues.filter((i) => i.assigned_to !== null && i.assigned_to !== me.id);
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -63,6 +80,8 @@ export default function Home() {
 					{d.open_issues.length === 0 ? 'Rien à signaler à la maison.' : `${d.open_issues.length} chose${d.open_issues.length > 1 ? 's' : ''} à faire à la maison.`}
 				</p>
 			</div>
+
+			<IssueSection issues={priorityIssues} />
 
 			<div className="grid grid-cols-2 gap-2">
 				<button className="btn btn-soft btn-primary h-auto py-3 flex-col gap-1" onClick={() => setAddingEvent(true)}>
@@ -135,17 +154,7 @@ export default function Home() {
 				)}
 			</Section>
 
-			{d.open_issues.length > 0 && (
-				<Section title="À faire à la maison" to="/issues">
-					<ul className="flex flex-col gap-2">
-						{d.open_issues.slice(0, 4).map((i) => (
-							<li key={i.id}>
-								<IssueRow issue={i} />
-							</li>
-						))}
-					</ul>
-				</Section>
-			)}
+			<IssueSection issues={otherIssues} title={priorityIssues.length ? 'Autres signalements' : 'À faire à la maison'} />
 
 			{d.pinned_notes.length > 0 && (
 				<Section title="Notes épinglées" to="/notes">

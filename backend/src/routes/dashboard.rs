@@ -130,7 +130,7 @@ async fn dashboard(State(s): State<AppState>, u: CurrentUser, Query(q): Query<Da
         }
     }
     let events = if can("agenda") { calendar::occurrences(&s, Some(&u), day_start, day_start + Duration::days(2), None).await? } else { vec![] };
-    let open_issues = if can("issues") { issues::fetch_open_issues(&s).await? } else { vec![] };
+    let open_issues = if can("issues") { issues::fetch_open_issues(&s, &u.id).await? } else { vec![] };
     let pinned_notes =
         if can("notes") { notes::fetch_notes(&s, false).await?.into_iter().filter(|n| n.pinned).take(6).collect() } else { vec![] };
     let activity = visible_activity(&s, &u, 15).await?;

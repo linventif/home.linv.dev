@@ -26,9 +26,10 @@ const PRESETS: { title: string; category: string; location?: string }[] = [
 ];
 
 export default function Issues() {
+	const me = useMe().data!;
 	const [params, setParams] = useSearchParams();
 	const [status, setStatus] = useState<'open' | 'resolved'>('open');
-	const issues = useQuery({ queryKey: ['issues', status], queryFn: () => get<Issue[]>(`/issues?status=${status}`) });
+	const issues = useQuery({ queryKey: ['issues', status, me.id], queryFn: () => get<Issue[]>(`/issues?status=${status}`) });
 	const [creating, setCreating] = useState(false);
 
 	// Raccourci de l'appli installée : /issues?new=1
