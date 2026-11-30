@@ -6,7 +6,7 @@ trafic public n'arrive que par un tunnel Cloudflare qui sort du conteneur : aucu
 
 ```text
 pve-colloc
-└── CT 114  home  10.10.10.24 (vmbr1, NAT)  — disques sur le thin pool « nvme »
+└── CT 116  home  10.10.10.26 (vmbr1, NAT)  — disques sur le thin pool « nvme »
     ├── /var/lib/docker sur son propre volume (images + volume « data » = base SQLite)
     ├── /opt/home/{compose.yml, compose.proxmox.yml, .env, cloudflared.env}
     ├── /usr/local/bin/homectl  + home-update.timer (récupère les nouvelles images toutes les 15 min)
@@ -50,14 +50,14 @@ dans **Admin → Membres** (identifiant + mot de passe initial à leur transmett
 
 | Je veux…                         | Faire                                                                                          |
 | -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| voir l'état                      | `ssh -p 2222 root@127.0.0.1 pct exec 114 -- homectl status`                                     |
-| suivre les logs                  | `ssh -t -p 2222 root@127.0.0.1 pct exec 114 -- homectl logs app`                                |
+| voir l'état                      | `ssh -p 2222 root@127.0.0.1 pct exec 116 -- homectl status`                                     |
+| suivre les logs                  | `ssh -t -p 2222 root@127.0.0.1 pct exec 116 -- homectl logs app`                                |
 | changer une variable (SMTP…)     | modifier `terraform.tfvars`, `terraform apply`                                                  |
 | déployer une nouvelle version    | rien : push sur `main`, la CI publie l'image, le timer la récupère (ou `homectl update`)        |
 | épingler / revenir en arrière    | `image_tag = "sha-<commit>"`, `terraform apply`                                                 |
 | changer la stack                 | modifier `compose.yml` ou `infra/proxmox/files/compose.proxmox.yml`, `terraform apply`          |
 | forcer un redéploiement complet  | `terraform apply -replace=terraform_data.deploy`                                               |
-| un shell dans le CT              | `ssh -t -p 2222 root@127.0.0.1 pct enter 114`                                                   |
+| un shell dans le CT              | `ssh -t -p 2222 root@127.0.0.1 pct enter 116`                                                   |
 | sauvegarder la base              | **Admin → Vue d'ensemble → Télécharger une sauvegarde** (copie SQLite cohérente), ou `GET /api/admin/backup` |
 
 ## Sauvegardes
