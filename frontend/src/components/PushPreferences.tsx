@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, Send } from 'lucide-react';
 import { get, post, put } from '../lib/api';
 import { useAction, useMe } from '../lib/hooks';
-import { disablePush, enablePush, pushEnabledFor, pushSupported } from '../lib/push';
+import { disablePush, enablePush } from '../lib/push';
+import { usePushSubscription } from '../lib/usePushSubscription';
 import { ErrorBox, Loading } from './ui';
 
 interface Preferences {
@@ -12,14 +13,8 @@ interface Preferences {
 
 export function PushPreferences() {
 	const me = useMe().data!;
-	const supported = pushSupported();
 	const prefs = useQuery({ queryKey: ['push', 'prefs'], queryFn: () => get<Preferences>('/push/prefs') });
-	const subscription = useQuery({
-		queryKey: ['push', 'subscription', me.id],
-		queryFn: () => pushEnabledFor(me.id),
-		staleTime: 0,
-		refetchOnWindowFocus: 'always',
-	});
+	const subscription = usePushSubscription(me.id);
 	const enable = useAction(() => enablePush(me.id), {
 		invalidate: [['push']],
 		success: 'Notifications activées sur cet appareil',
@@ -28,8 +23,8 @@ export function PushPreferences() {
 	const test = useAction(() => post('/push/test'), { success: 'Notification de test envoyée' });
 	const save = useAction((body: Record<string, boolean>) => put('/push/prefs', body), { invalidate: [['push', 'prefs']] });
 	const busy = enable.isPending || disable.isPending;
-	const active = subscription.data === true;
-	const blocked = supported && Notification.permission === 'denied';
+	const active = subscription.data?.enabled === true;
+	const blocked = subscription.data?.permission === 'denied';
 
 	return (
 		<section className="card bg-base-100 border border-base-300">
@@ -38,12 +33,15 @@ export function PushPreferences() {
 				<p className="text-sm text-base-content/70">
 					Reçois les nouvelles de la maison même quand l’appli est fermée. L’activation se fait sur chaque appareil ; tes choix ci-dessous s’appliquent à tous.
 				</p>
-				{!supported ? (
-					<p className="text-sm text-base-content/70">Notifications indisponibles dans ce navigateur. Sur iPhone, installe d’abord l’appli sur l’écran d’accueil.</p>
-				) : subscription.isPending ? (
+				<p className="text-xs text-base-content/60">
+					Le son dépend des réglages de notification du téléphone. Sur Android, choisis Alertes si les notifications arrivent silencieusement.
+				</p>
+				{subscription.isPending ? (
 					<Loading label="Vérification de cet appareil…" />
 				) : subscription.isError ? (
 					<ErrorBox error={subscription.error} retry={() => subscription.refetch()} />
+				) : !subscription.data.supported ? (
+					<p className="text-sm text-base-content/70">{subscription.data.needsInstallation ? 'Dans Safari, touche Partager puis « Sur l’écran d’accueil ». Ouvre ensuite Maison depuis son icône pour activer les notifications.' : 'Notifications indisponibles dans ce navigateur. Ouvre Maison dans un navigateur compatible pour les activer.'}</p>
 				) : (
 					<>
 						<p className="text-sm font-medium">{active ? 'Activées sur cet appareil' : 'Désactivées sur cet appareil'}</p>
@@ -52,7 +50,7 @@ export function PushPreferences() {
 							{active ? (
 								<button className="btn btn-sm" onClick={() => disable.mutate()} disabled={busy}><BellOff size={16} /> Désactiver sur cet appareil</button>
 							) : (
-								<button className="btn btn-primary btn-sm" onClick={() => enable.mutate()} disabled={busy || blocked}>
+								<button className="btn btn-primary btn-sm" onClick={() => enable.mutate(undefined, { onError: () => { void subscription.refetch(); } })} disabled={busy || blocked}>
 									{enable.isPending ? <span className="loading loading-spinner loading-sm" /> : <Bell size={16} />} Activer sur cet appareil
 								</button>
 							)}

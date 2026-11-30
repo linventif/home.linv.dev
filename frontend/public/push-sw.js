@@ -9,6 +9,8 @@ self.addEventListener('push', (event) => {
 	event.waitUntil(
 		self.registration.showNotification(data.title || 'Maison', {
 			body: data.body || '',
+			// Le téléphone reste maître du son (mode silencieux, Ne pas déranger, réglages de l'appli).
+			silent: false,
 			tag: data.tag || undefined,
 			renotify: Boolean(data.tag),
 			icon: '/pwa-192.png',

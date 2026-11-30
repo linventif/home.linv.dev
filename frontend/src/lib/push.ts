@@ -2,6 +2,13 @@ import { get, post } from './api';
 
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+/** Sur iPhone/iPad, les notifications sont accessibles depuis l'appli installée. */
+export function pushNeedsInstallation(): boolean {
+	const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+	const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+	return ios && !standalone;
+}
+
 const OWNER_KEY = 'home-push-user';
 
 /** Un abonnement est propre au navigateur ; il doit être réactivé lors d'un changement de compte. */
@@ -36,9 +43,11 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 
 /** Demande la permission, abonne ce téléphone et l'enregistre côté serveur. */
 export async function enablePush(userId: string): Promise<void> {
-	if (!pushSupported()) throw new Error('Notifications non disponibles sur ce navigateur (sur iPhone : installe d’abord l’appli sur l’écran d’accueil)');
-	const permission = await Notification.requestPermission();
-	if (permission !== 'granted') throw new Error('Notifications refusées : autorise-les dans les réglages du téléphone pour cette appli');
+	if (!pushSupported() || pushNeedsInstallation()) throw new Error('Notifications non disponibles sur ce navigateur (sur iPhone : installe d’abord l’appli sur l’écran d’accueil)');
+	if (Notification.permission === 'denied') throw new Error('Notifications refusées : autorise-les dans les réglages du téléphone pour cette appli');
+	const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+	if (permission === 'denied') throw new Error('Notifications refusées : autorise-les dans les réglages du téléphone pour cette appli');
+	if (permission !== 'granted') throw new Error('Notifications non activées : tu peux réessayer avec le bouton Activer.');
 	const reg = await navigator.serviceWorker.getRegistration();
 	if (!reg?.active) throw new Error('L’appli prépare les notifications : recharge la page, puis réessaie');
 	const { public_key } = await get<{ public_key: string }>('/push/key');

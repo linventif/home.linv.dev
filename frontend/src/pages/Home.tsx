@@ -9,6 +9,7 @@ import { useMe } from '../lib/hooks';
 import type { Dashboard, Issue } from '../lib/types';
 import { CarCard } from '../components/CarCard';
 import { EventModal } from '../components/EventModal';
+import { PushPrompt } from '../components/PushPrompt';
 import { Avatar, ErrorBox, Loading } from '../components/ui';
 import { IssueFormModal, IssueRow } from './Issues';
 import { NoteCard } from './Notes';
@@ -82,6 +83,7 @@ export default function Home() {
 			</div>
 
 			<IssueSection issues={priorityIssues} />
+			<PushPrompt />
 
 			<div className="grid grid-cols-2 gap-2">
 				<button className="btn btn-soft btn-primary h-auto py-3 flex-col gap-1" onClick={() => setAddingEvent(true)}>
