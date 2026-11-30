@@ -10,10 +10,18 @@ export default function Login() {
 	const qc = useQueryClient();
 	const config = useQuery({
 		queryKey: ['auth-config'],
-		queryFn: () => get<{ app_name: string; email_delivery: boolean }>('/auth/config'),
+		queryFn: () => get<{ app_name: string; email_login: boolean; email_delivery: boolean }>('/auth/config'),
 	});
-	const [tab, setTab] = useState<Tab>('email');
-	const [email, setEmail] = useState(() => localStorage.getItem('last-email') ?? '');
+	const emailLogin = config.data?.email_login ?? false;
+	const [tabChoice, setTab] = useState<Tab>('password');
+	const tab: Tab = emailLogin ? tabChoice : 'password';
+	const [email, setEmail] = useState(() => {
+		try {
+			return localStorage.getItem('last-login') ?? '';
+		} catch {
+			return '';
+		}
+	});
 	const [password, setPassword] = useState('');
 	const [code, setCode] = useState('');
 	const [codeSent, setCodeSent] = useState(false);
@@ -22,7 +30,7 @@ export default function Login() {
 
 	const done = async () => {
 		try {
-			localStorage.setItem('last-email', email.trim());
+			localStorage.setItem('last-login', email.trim());
 		} catch {
 			/* stockage indisponible */
 		}
@@ -67,7 +75,7 @@ export default function Login() {
 	const loginPassword = (e: FormEvent) => {
 		e.preventDefault();
 		run(async () => {
-			await post('/auth/password', { email, password });
+			await post('/auth/password', { login: email, password });
 			await done();
 		});
 	};
@@ -96,6 +104,7 @@ export default function Login() {
 							</>
 						)}
 
+						{emailLogin && (
 						<div role="tablist" className="tabs tabs-box tabs-sm grid grid-cols-2">
 							<button role="tab" className={`tab gap-1 ${tab === 'email' ? 'tab-active' : ''}`} onClick={() => setTab('email')}>
 								<Mail size={14} /> Code par e-mail
@@ -104,6 +113,7 @@ export default function Login() {
 								<KeyRound size={14} /> Mot de passe
 							</button>
 						</div>
+						)}
 
 						{tab === 'email' && !codeSent && (
 							<form onSubmit={requestCode} className="flex flex-col gap-3">
@@ -111,7 +121,7 @@ export default function Login() {
 									type="email"
 									className="input w-full"
 									placeholder="ton@email.fr"
-									autoComplete="email webauthn"
+									autoComplete="email"
 									value={email}
 									onChange={(e) => setEmail(e.target.value)}
 									required
@@ -160,10 +170,12 @@ export default function Login() {
 						{tab === 'password' && (
 							<form onSubmit={loginPassword} className="flex flex-col gap-3">
 								<input
-									type="email"
 									className="input w-full"
-									placeholder="ton@email.fr"
+									placeholder="Identifiant"
 									autoComplete="username"
+									autoCapitalize="none"
+									autoCorrect="off"
+									spellCheck={false}
 									value={email}
 									onChange={(e) => setEmail(e.target.value)}
 									required

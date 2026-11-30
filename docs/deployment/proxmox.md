@@ -28,7 +28,7 @@ pve-colloc
 
 ```bash
 cd infra/proxmox
-cp terraform.tfvars.example terraform.tfvars   # remplir ADMIN_EMAIL, cloudflare_tunnel_token, SMTP…
+cp terraform.tfvars.example terraform.tfvars   # remplir ADMIN_USERNAME, cloudflare_tunnel_token…
 terraform init
 terraform test                                 # vérifications hors ligne
 terraform plan -out tfplan                     # relire : 1 CT, 1 pool, 1 déploiement, rien de détruit
@@ -37,8 +37,14 @@ terraform output ops                           # commandes status / logs / updat
 ```
 
 Le premier `apply` prend quelques minutes (installation de Docker, téléchargement des images). L'admin
-défini par `ADMIN_EMAIL` est créé au premier démarrage : connexion par code e-mail (ou `ADMIN_PASSWORD`),
-puis ajout des membres de la famille dans **Admin → Membres**.
+`ADMIN_USERNAME` est créé au premier démarrage avec le mot de passe généré par Terraform :
+
+```bash
+terraform state show 'random_password.generated["ADMIN_PASSWORD"]' | grep result   # ou : terraform console
+```
+
+Se connecter, changer ce mot de passe (Profil), ajouter une passkey, puis créer les membres de la famille
+dans **Admin → Membres** (identifiant + mot de passe initial à leur transmettre).
 
 ## Je veux…
 
@@ -74,4 +80,4 @@ Toutes les données sont dans le fichier SQLite du volume Docker `home_data` (su
 - **`pull access denied` sur ghcr.io** : l'image est encore privée (voir prérequis).
 - **Passkey refusée** : `PUBLIC_URL` doit être exactement l'URL ouverte sur le téléphone (`https://home.linv.dev`).
 - **404 / 502 via le tunnel** : le nom public du tunnel doit pointer vers `http://localhost:8080`.
-- **Pas d'e-mail reçu** : sans `SMTP_HOST`, les codes sont dans **Admin → E-mails** et dans `homectl logs app`.
+- **Mot de passe oublié** : un admin en définit un nouveau dans **Admin → Membres → Modifier**.

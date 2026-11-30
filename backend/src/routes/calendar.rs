@@ -465,7 +465,7 @@ struct ExportQuery {
 
 async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(q): Query<ExportQuery>) -> AppResult<impl IntoResponse> {
     let token = token.trim_end_matches(".ics");
-    let viewer: CurrentUser = sqlx::query_as("SELECT id, email, name, color, role FROM users WHERE calendar_token = ? AND disabled = 0")
+    let viewer: CurrentUser = sqlx::query_as("SELECT id, username, email, name, color, role FROM users WHERE calendar_token = ? AND disabled = 0")
         .bind(token)
         .fetch_optional(&s.db)
         .await?

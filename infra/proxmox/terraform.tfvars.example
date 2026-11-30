@@ -48,15 +48,20 @@ cloudflare_tunnel_token = ""
 ###############################################################################
 # Application (.env) — voir ../../.env.example pour toutes les variables
 ###############################################################################
-required_env_keys = ["PUBLIC_URL", "ADMIN_EMAIL"]
+required_env_keys = ["PUBLIC_URL", "ADMIN_USERNAME", "ADMIN_PASSWORD"]
+# Mot de passe du premier admin, généré par Terraform (lisible avec la commande donnée dans la doc).
+# Il ne sert qu'au tout premier démarrage : change-le ensuite depuis ton profil.
+generated_secrets = { ADMIN_PASSWORD = 20 }
 
 # env_file = "/home/moi/secrets/home.env"   # hors du dépôt (SMTP_PASSWORD…)
 app_env = {
-  PUBLIC_URL  = "https://home.linv.dev"
-  ADMIN_EMAIL = ""
-  ADMIN_NAME  = "Admin"
-  IOT_API_URL = "https://iot-api.linv.dev/"
-  TZ_NAME     = "Europe/Paris"
+  PUBLIC_URL     = "https://home.linv.dev"
+  ADMIN_USERNAME = "admin"
+  ADMIN_NAME     = "Admin"
+  ADMIN_EMAIL    = ""
+  IOT_API_URL    = "https://iot-api.linv.dev/"
+  TZ_NAME        = "Europe/Paris"
+  # Connexion par code e-mail : seulement avec un SMTP.
   # SMTP_HOST   = "smtp.example.com"
   # SMTP_FROM   = "Maison <maison@example.com>"
 }

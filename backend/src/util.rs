@@ -57,6 +57,16 @@ pub fn normalize_email(email: &str) -> AppResult<String> {
     Ok(e)
 }
 
+/// Identifiant de connexion : 2 à 32 caractères parmi lettres, chiffres, `.`, `_`, `-`.
+pub fn normalize_username(u: &str) -> AppResult<String> {
+    let u = u.trim().to_lowercase();
+    let ok = (2..=32).contains(&u.chars().count()) && u.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if !ok {
+        return Err(AppError::bad_request("Identifiant invalide (2 à 32 caractères : lettres, chiffres, . _ -)"));
+    }
+    Ok(u)
+}
+
 pub fn valid_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit())
 }

@@ -19,7 +19,7 @@ use crate::{
     error::{AppError, AppResult},
     routes::{auth::hash_password, calendar, dashboard, home},
     state::{AppState, RequestLogEntry},
-    util::{log_activity, new_id, normalize_email, now, random_token, required, valid_color},
+    util::{log_activity, new_id, normalize_email, normalize_username, now, opt, random_token, required, valid_color},
 };
 
 pub fn router() -> Router<AppState> {
@@ -56,6 +56,7 @@ async fn overview(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Va
         "rp_id": s.config.rp_id(),
         "timezone": s.config.timezone.name(),
         "smtp_configured": s.mailer.is_configured(),
+        "email_login": s.config.email_login,
         "iot_api_url": iot.map(|u| u.to_string()),
         "database": {
             "size_bytes": page_count * page_size,
@@ -81,7 +82,8 @@ async fn overview(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Va
 #[derive(Serialize, FromRow)]
 struct AdminUserRow {
     id: String,
-    email: String,
+    username: String,
+    email: Option<String>,
     name: String,
     color: String,
     role: String,
@@ -96,7 +98,7 @@ struct AdminUserRow {
 async fn list_users(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Vec<AdminUserRow>>> {
     Ok(Json(
         sqlx::query_as(
-            "SELECT u.id, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
+            "SELECT u.id, u.username, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
                (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
                (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id AND x.expires_at > ?) AS sessions,
                u.created_at, u.last_login_at
@@ -110,6 +112,8 @@ async fn list_users(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<
 
 #[derive(Deserialize)]
 struct UserInput {
+    username: Option<String>,
+    /// Facultatif ; `""` pour le retirer.
     email: Option<String>,
     name: Option<String>,
     color: Option<String>,
@@ -119,13 +123,25 @@ struct UserInput {
     password: Option<String>,
 }
 
-pub async fn insert_user(s: &AppState, email: &str, name: &str, color: &str, role: &str, password: Option<&str>) -> AppResult<String> {
+pub struct NewUser<'a> {
+    pub username: &'a str,
+    pub email: Option<&'a str>,
+    pub name: &'a str,
+    pub color: &'a str,
+    pub role: &'a str,
+    pub password: Option<&'a str>,
+}
+
+pub async fn insert_user(s: &AppState, u: NewUser<'_>) -> AppResult<String> {
+    let (email, name, color, role, password) = (u.email, u.name, u.color, u.role, u.password);
     let hash = password.filter(|p| !p.is_empty()).map(hash_password).transpose()?;
     let id = new_id();
     sqlx::query(
-        "INSERT INTO users (id, email, name, color, role, password_hash, calendar_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (id, username, email, name, color, role, password_hash, calendar_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
+    .bind(u.username)
     .bind(email)
     .bind(name)
     .bind(color)
@@ -136,7 +152,7 @@ pub async fn insert_user(s: &AppState, email: &str, name: &str, color: &str, rol
     .execute(&s.db)
     .await
     .map_err(|e| match e {
-        sqlx::Error::Database(d) if d.is_unique_violation() => AppError::conflict("Cet e-mail est déjà utilisé"),
+        sqlx::Error::Database(d) if d.is_unique_violation() => AppError::conflict("Cet identifiant ou cet e-mail est déjà utilisé"),
         e => e.into(),
     })?;
     Ok(id)
@@ -145,14 +161,25 @@ pub async fn insert_user(s: &AppState, email: &str, name: &str, color: &str, rol
 const PALETTE: &[&str] = &["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#22c55e", "#0ea5e9"];
 
 async fn create_user(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b): Json<UserInput>) -> AppResult<Json<Value>> {
-    let email = normalize_email(b.email.as_deref().unwrap_or(""))?;
+    let username = normalize_username(b.username.as_deref().unwrap_or(""))?;
+    let email = opt(b.email).map(|e| normalize_email(&e)).transpose()?;
     let name = required(b.name.as_deref().unwrap_or(""), "nom", 60)?;
+    let password = opt(b.password);
+    // Sans connexion par e-mail, un membre sans mot de passe ne pourrait jamais se connecter.
+    crate::ensure!(
+        password.is_some() || (s.config.email_login && email.is_some()),
+        "Mot de passe initial requis (la connexion par e-mail est désactivée)"
+    );
     let role = b.role.unwrap_or_else(|| "member".into());
     crate::ensure!(role == "admin" || role == "member", "Rôle inconnu");
     let n = count(&s, "SELECT COUNT(*) FROM users").await.max(0) as usize;
     let color = b.color.unwrap_or_else(|| PALETTE[n % PALETTE.len()].into());
     crate::ensure!(valid_color(&color), "Couleur invalide");
-    let id = insert_user(&s, &email, &name, &color, &role, b.password.as_deref()).await?;
+    let id = insert_user(
+        &s,
+        NewUser { username: &username, email: email.as_deref(), name: &name, color: &color, role: &role, password: password.as_deref() },
+    )
+    .await?;
     log_activity(&s.db, Some(&a.id), "admin", &format!("a ajouté {name} à la maison"), Some(&id)).await;
     Ok(Json(json!({ "id": id })))
 }
@@ -169,12 +196,17 @@ async fn update_user(
         crate::ensure!(b.role.as_deref().is_none_or(|r| r == "admin"), "Tu ne peux pas retirer ton propre rôle admin");
         crate::ensure!(b.disabled != Some(true), "Tu ne peux pas désactiver ton propre compte");
     }
+    let unique = |e: sqlx::Error| match e {
+        sqlx::Error::Database(d) if d.is_unique_violation() => AppError::conflict("Cet identifiant ou cet e-mail est déjà utilisé"),
+        e => e.into(),
+    };
+    if let Some(username) = b.username {
+        let username = normalize_username(&username)?;
+        sqlx::query("UPDATE users SET username = ? WHERE id = ?").bind(username).bind(&id).execute(&s.db).await.map_err(unique)?;
+    }
     if let Some(email) = b.email {
-        let email = normalize_email(&email)?;
-        sqlx::query("UPDATE users SET email = ? WHERE id = ?").bind(email).bind(&id).execute(&s.db).await.map_err(|e| match e {
-            sqlx::Error::Database(d) if d.is_unique_violation() => AppError::conflict("Cet e-mail est déjà utilisé"),
-            e => e.into(),
-        })?;
+        let email = opt(Some(email)).map(|e| normalize_email(&e)).transpose()?;
+        sqlx::query("UPDATE users SET email = ? WHERE id = ?").bind(email).bind(&id).execute(&s.db).await.map_err(unique)?;
     }
     if let Some(name) = b.name {
         sqlx::query("UPDATE users SET name = ? WHERE id = ?").bind(required(&name, "nom", 60)?).bind(&id).execute(&s.db).await?;

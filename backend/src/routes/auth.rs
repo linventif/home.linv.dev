@@ -69,8 +69,7 @@ struct AuthConfig {
 async fn config(State(s): State<AppState>) -> Json<AuthConfig> {
     Json(AuthConfig {
         app_name: s.config.app_name.clone(),
-        // Sans SMTP, le code reste consultable dans les logs / l'admin : utile pour amorcer.
-        email_login: true,
+        email_login: s.config.email_login,
         email_delivery: s.mailer.is_configured(),
     })
 }
@@ -116,7 +115,9 @@ async fn find_active_user(s: &AppState, email: &str) -> AppResult<Option<(String
 
 #[derive(Deserialize)]
 struct PasswordLogin {
-    email: String,
+    /// Identifiant ou adresse e-mail.
+    #[serde(alias = "email")]
+    login: String,
     password: String,
 }
 
@@ -126,11 +127,18 @@ async fn login_password(
     headers: HeaderMap,
     Json(body): Json<PasswordLogin>,
 ) -> AppResult<(CookieJar, Json<Value>)> {
-    let email = normalize_email(&body.email)?;
-    if s.is_locked(&email) {
+    let login = body.login.trim().to_lowercase();
+    if login.is_empty() {
+        return Err(AppError::bad_request("Identifiant requis"));
+    }
+    if s.is_locked(&login) {
         return Err(AppError::too_many("Trop de tentatives, réessaie dans 15 minutes"));
     }
-    let user = find_active_user(&s, &email).await?;
+    let user: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT id, password_hash FROM users WHERE (username = ?1 OR email = ?1) AND disabled = 0")
+            .bind(&login)
+            .fetch_optional(&s.db)
+            .await?;
     let ok = match &user {
         Some((_, Some(hash))) => verify_password(&body.password, hash),
         _ => {
@@ -140,10 +148,10 @@ async fn login_password(
         }
     };
     if !ok {
-        s.record_failure(&email);
-        return Err(AppError::unauthorized("E-mail ou mot de passe incorrect"));
+        s.record_failure(&login);
+        return Err(AppError::unauthorized("Identifiant ou mot de passe incorrect"));
     }
-    s.clear_failures(&email);
+    s.clear_failures(&login);
     let (id, _) = user.unwrap();
     let jar = create_session(&s, jar, &id, "password", user_agent(&headers)).await?;
     Ok((jar, Json(json!({ "ok": true }))))
@@ -159,6 +167,9 @@ struct EmailRequest {
 const CODE_TTL_MIN: i64 = 10;
 
 async fn email_request(State(s): State<AppState>, Json(body): Json<EmailRequest>) -> AppResult<Json<Value>> {
+    if !s.config.email_login {
+        return Err(AppError::not_found("Connexion par e-mail désactivée"));
+    }
     let email = normalize_email(&body.email)?;
     // Réponse identique que le compte existe ou non.
     let generic = Json(json!({ "ok": true, "ttl_minutes": CODE_TTL_MIN }));
@@ -214,6 +225,9 @@ async fn email_verify(
     headers: HeaderMap,
     Json(body): Json<EmailVerify>,
 ) -> AppResult<(CookieJar, Json<Value>)> {
+    if !s.config.email_login {
+        return Err(AppError::not_found("Connexion par e-mail désactivée"));
+    }
     let email = normalize_email(&body.email)?;
     let code: String = body.code.chars().filter(|c| c.is_ascii_digit()).collect();
     let row: Option<(String, i64, chrono::DateTime<chrono::Utc>)> =

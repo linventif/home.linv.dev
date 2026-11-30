@@ -47,7 +47,7 @@ export default function Layout({ me }: { me: Me }) {
 					<Avatar name={me.name} color={me.color} size="md" />
 					<div className="min-w-0">
 						<div className="font-medium truncate">{me.name}</div>
-						<div className="text-xs text-base-content/60 truncate">{me.email}</div>
+						<div className="text-xs text-base-content/60 truncate">@{me.username}</div>
 					</div>
 				</NavLink>
 			</aside>

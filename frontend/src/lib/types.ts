@@ -2,7 +2,8 @@ export type Role = 'admin' | 'member';
 
 export interface Me {
 	id: string;
-	email: string;
+	username: string;
+	email: string | null;
 	name: string;
 	color: string;
 	role: Role;

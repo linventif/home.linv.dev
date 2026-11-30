@@ -85,7 +85,10 @@ export default function Profile() {
 						<Avatar name={me.name} color={me.color} size="lg" />
 						<div className="min-w-0">
 							<div className="font-semibold text-lg">{me.name}</div>
-							<div className="text-sm text-base-content/60 truncate">{me.email}</div>
+							<div className="text-sm text-base-content/60 truncate">
+								@{me.username}
+								{me.email && ` · ${me.email}`}
+							</div>
 							{me.role === 'admin' && <span className="badge badge-primary badge-sm mt-1">Admin</span>}
 						</div>
 					</div>
@@ -161,8 +164,7 @@ export default function Profile() {
 						</button>
 					</div>
 					<p className="text-xs text-base-content/60">
-						Tu peux toujours te connecter avec un code reçu par e-mail. Une passkey permet de te connecter avec l'empreinte ou le code de ton
-						téléphone, sans rien taper.
+						Une passkey permet de te connecter avec l'empreinte ou le code de ton téléphone, sans rien taper.
 					</p>
 				</div>
 			</section>

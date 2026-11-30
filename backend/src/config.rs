@@ -23,7 +23,10 @@ pub struct Config {
     pub public_url: Url,
     pub extra_origins: Vec<Url>,
     pub static_dir: Option<PathBuf>,
+    pub admin_username: String,
     pub admin_email: Option<String>,
+    /// Connexion par code e-mail (par défaut : seulement si SMTP est configuré).
+    pub email_login: bool,
     pub admin_name: String,
     pub admin_password: Option<String>,
     pub smtp: Option<SmtpConfig>,
@@ -79,12 +82,20 @@ impl Config {
             .parse()
             .map_err(|e| anyhow::anyhow!("TZ_NAME invalide: {e}"))?;
 
+        let email_login = match var("EMAIL_LOGIN").as_deref() {
+            Some("true" | "1") => true,
+            Some("false" | "0") => false,
+            _ => smtp.is_some(),
+        };
+
         Ok(Self {
+            email_login,
             bind: var("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8080".into()).parse().context("BIND_ADDR")?,
             database_url: var("DATABASE_URL").unwrap_or_else(|| "sqlite://data/home.db".into()),
             public_url,
             extra_origins,
             static_dir,
+            admin_username: var("ADMIN_USERNAME").unwrap_or_else(|| "admin".into()),
             admin_email: var("ADMIN_EMAIL"),
             admin_name: var("ADMIN_NAME").unwrap_or_else(|| "Admin".into()),
             admin_password: var("ADMIN_PASSWORD"),

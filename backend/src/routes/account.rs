@@ -123,7 +123,7 @@ async fn passkey_register_start(
     let uuid = Uuid::parse_str(&user.id).map_err(AppError::internal)?;
     let (mut ccr, state) = s
         .webauthn
-        .start_passkey_registration(uuid, &user.email, &user.name, Some(exclude))
+        .start_passkey_registration(uuid, &user.username, &user.name, Some(exclude))
         .map_err(AppError::internal)?;
     // On veut une passkey "découvrable" pour se connecter sans taper son e-mail.
     if let Some(sel) = ccr.public_key.authenticator_selection.as_mut() {

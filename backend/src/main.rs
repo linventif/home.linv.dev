@@ -98,15 +98,28 @@ async fn bootstrap_admin(s: &AppState) -> anyhow::Result<()> {
     if n > 0 {
         return Ok(());
     }
-    let Some(email) = s.config.admin_email.clone() else {
-        tracing::warn!("aucun utilisateur et ADMIN_EMAIL non défini : personne ne pourra se connecter");
+    let c = &s.config;
+    if c.admin_password.is_none() && !(c.email_login && c.admin_email.is_some()) {
+        tracing::warn!("aucun utilisateur : définis ADMIN_PASSWORD pour pouvoir te connecter");
         return Ok(());
-    };
-    let email = util::normalize_email(&email).map_err(|e| anyhow::anyhow!(e.message))?;
-    routes::admin::insert_user(s, &email, &s.config.admin_name, "#6366f1", "admin", s.config.admin_password.as_deref())
-        .await
-        .map_err(|e| anyhow::anyhow!(e.message))?;
-    tracing::info!(%email, "administrateur initial créé");
+    }
+    let err = |e: error::AppError| anyhow::anyhow!(e.message);
+    let username = util::normalize_username(&c.admin_username).map_err(err)?;
+    let email = c.admin_email.as_deref().map(util::normalize_email).transpose().map_err(err)?;
+    routes::admin::insert_user(
+        s,
+        routes::admin::NewUser {
+            username: &username,
+            email: email.as_deref(),
+            name: &c.admin_name,
+            color: "#6366f1",
+            role: "admin",
+            password: c.admin_password.as_deref(),
+        },
+    )
+    .await
+    .map_err(err)?;
+    tracing::info!(%username, "administrateur initial créé");
     Ok(())
 }
 

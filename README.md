@@ -12,7 +12,8 @@ bord admin / debug pour PC.
 - **Signalements** : « cuisine pas rangée », « plus de PQ », pannes… avec statut, assignation, commentaires.
 - **Maison connectée** : capteurs de la piscine via l'API du sous-module [`modules/iot`](modules/iot)
   (firmware ESP32 dans [`modules/auto-pool-pump`](modules/auto-pool-pump)).
-- **Connexion** : code à usage unique par e-mail, passkey (empreinte / code du téléphone), mot de passe.
+- **Connexion** : identifiant + mot de passe, passkey (empreinte / code du téléphone) ; code par e-mail en
+  option si un SMTP est configuré. Les comptes sont créés par l'admin (Admin → Membres).
 - **API** REST + jetons d'API personnels (`Authorization: Bearer hub_…`) pour la domotique et les scripts.
 
 ## Architecture
@@ -35,7 +36,7 @@ cd home.linv.dev
 
 # API (http://127.0.0.1:8080) — crée data/home.db et l'admin au premier lancement
 cd backend
-ADMIN_EMAIL=moi@example.com ADMIN_PASSWORD=motdepasse123 cargo run
+ADMIN_USERNAME=moi ADMIN_PASSWORD=motdepasse123 cargo run
 
 # Webapp (http://localhost:5173, /api relayé vers le backend)
 cd frontend
@@ -43,8 +44,7 @@ bun install
 bun run dev
 ```
 
-Sans SMTP configuré, les codes de connexion par e-mail sont écrits dans les logs du backend et visibles dans
-**Admin → E-mails**. En dev, `PUBLIC_URL` vaut `http://localhost:5173` par défaut : les passkeys marchent sur
+En dev, `PUBLIC_URL` vaut `http://localhost:5173` par défaut : les passkeys marchent sur
 `localhost`.
 
 Tests : `cargo test` (backend : import/export ICS) et `bun run build` (typage + build du front).
@@ -59,7 +59,7 @@ d'API).
 
 | Domaine        | Routes principales                                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Connexion      | `POST /auth/password`, `POST /auth/email/request` + `/auth/email/verify`, `POST /auth/passkey/start` + `/finish`, `GET /auth/me` |
+| Connexion      | `POST /auth/password` (`{login, password}`), `POST /auth/email/request` + `/auth/email/verify` (si SMTP), `POST /auth/passkey/start` + `/finish`, `GET /auth/me` |
 | Compte         | `PATCH /account`, `POST /account/password`, `/account/passkeys`, `/account/sessions`, `/account/tokens`            |
 | Accueil        | `GET /dashboard`, `GET /activity`, `GET /users`                                                                     |
 | Voitures       | `GET/POST /cars`, `POST /cars/{id}/take`, `POST /cars/{id}/reserve`, `POST /trips/{id}/start`, `/return`, `/cancel`, `GET /trips?from&to` |

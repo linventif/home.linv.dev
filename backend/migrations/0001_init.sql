@@ -3,7 +3,8 @@
 
 CREATE TABLE users (
     id             TEXT PRIMARY KEY,            -- UUID, sert aussi de "user handle" WebAuthn
-    email          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    username       TEXT NOT NULL UNIQUE COLLATE NOCASE, -- identifiant de connexion
+    email          TEXT UNIQUE COLLATE NOCASE,  -- facultatif (connexion par code e-mail si SMTP)
     name           TEXT NOT NULL,
     color          TEXT NOT NULL DEFAULT '#6366f1',
     role           TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),

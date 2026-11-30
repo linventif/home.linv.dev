@@ -51,6 +51,7 @@ interface OverviewData {
 	rp_id: string;
 	timezone: string;
 	smtp_configured: boolean;
+	email_login: boolean;
 	iot_api_url: string | null;
 	database: { size_bytes: number; sqlite_version: string };
 	counts: Record<string, number>;
@@ -100,8 +101,8 @@ function Overview() {
 				</div>
 				<div className="stat">
 					<div className="stat-title">E-mails</div>
-					<div className={`stat-value text-2xl ${d.smtp_configured ? '' : 'text-warning'}`}>{d.smtp_configured ? 'SMTP OK' : 'Non configuré'}</div>
-					<div className="stat-desc">{d.smtp_configured ? 'Codes envoyés par mail' : "Codes visibles dans l'onglet E-mails"}</div>
+					<div className="stat-value text-2xl">{d.smtp_configured ? 'SMTP OK' : 'Désactivés'}</div>
+					<div className="stat-desc">{d.email_login ? 'Connexion par code e-mail active' : 'Connexion par identifiant + mot de passe / passkey'}</div>
 				</div>
 			</div>
 
@@ -145,7 +146,8 @@ function Overview() {
 
 interface AdminUserRow {
 	id: string;
-	email: string;
+	username: string;
+	email: string | null;
 	name: string;
 	color: string;
 	role: 'admin' | 'member';
@@ -196,7 +198,10 @@ function UsersTab() {
 										<Avatar name={u.name} color={u.color} />
 										<div>
 											<div className="font-medium">{u.name}</div>
-											<div className="text-xs text-base-content/60">{u.email}</div>
+											<div className="text-xs text-base-content/60">
+												@{u.username}
+												{u.email && ` · ${u.email}`}
+											</div>
 										</div>
 									</div>
 								</td>
@@ -237,7 +242,7 @@ function UsersTab() {
 				</table>
 			</div>
 			<p className="text-xs text-base-content/60 mt-3">
-				Un membre ajouté peut se connecter tout de suite avec un code envoyé à son e-mail, puis ajouter une passkey ou un mot de passe depuis son
+				Donne à chaque membre son identifiant et son mot de passe initial : il pourra le changer et ajouter une passkey (empreinte) depuis son
 				profil.
 			</p>
 			{editing && <UserModal user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
@@ -247,13 +252,14 @@ function UsersTab() {
 
 function UserModal({ user, onClose }: { user: AdminUserRow | null; onClose: () => void }) {
 	const [name, setName] = useState(user?.name ?? '');
+	const [username, setUsername] = useState(user?.username ?? '');
 	const [email, setEmail] = useState(user?.email ?? '');
 	const [role, setRole] = useState(user?.role ?? 'member');
 	const [color, setColor] = useState(user?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)]!);
 	const [password, setPassword] = useState('');
 	const save = useAction(
 		() => {
-			const body: Record<string, unknown> = { name, email, role, color };
+			const body: Record<string, unknown> = { name, username, email, role, color };
 			if (password) body.password = password;
 			return user ? patch(`/admin/users/${user.id}`, body) : post('/admin/users', body);
 		},
@@ -271,8 +277,20 @@ function UserModal({ user, onClose }: { user: AdminUserRow | null; onClose: () =
 				<Field label="Nom">
 					<input className="input w-full" value={name} onChange={(e) => setName(e.target.value)} required />
 				</Field>
-				<Field label="E-mail">
-					<input type="email" className="input w-full" value={email} onChange={(e) => setEmail(e.target.value)} required />
+				<Field label="Identifiant de connexion" hint="Lettres, chiffres, . _ - (ex. marie)">
+					<input
+						className="input w-full"
+						value={username}
+						onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s/g, ''))}
+						autoCapitalize="none"
+						required
+						minLength={2}
+						maxLength={32}
+						pattern="[a-z0-9._\-]+"
+					/>
+				</Field>
+				<Field label="E-mail (facultatif)">
+					<input type="email" className="input w-full" value={email} onChange={(e) => setEmail(e.target.value)} />
 				</Field>
 				<Field label="Rôle">
 					<select className="select w-full" value={role} onChange={(e) => setRole(e.target.value as 'admin' | 'member')}>
@@ -280,8 +298,16 @@ function UserModal({ user, onClose }: { user: AdminUserRow | null; onClose: () =
 						<option value="admin">Admin</option>
 					</select>
 				</Field>
-				<Field label={user ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe initial (facultatif)'} hint="Sinon : connexion par code e-mail">
-					<input type="password" autoComplete="new-password" className="input w-full" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} />
+				<Field label={user ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe initial'} hint="8 caractères minimum, à transmettre au membre">
+					<input
+						type="text"
+						autoComplete="off"
+						className="input w-full font-mono"
+						value={password}
+						onChange={(e) => setPassword(e.target.value)}
+						minLength={8}
+						required={!user}
+					/>
 				</Field>
 				<Field label="Couleur">
 					<ColorPicker value={color} onChange={setColor} colors={COLORS} />

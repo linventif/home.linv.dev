@@ -18,7 +18,8 @@ pub const API_TOKEN_PREFIX: &str = "hub_";
 #[derive(Clone, Debug, Serialize, FromRow)]
 pub struct CurrentUser {
     pub id: String,
-    pub email: String,
+    pub username: String,
+    pub email: Option<String>,
     pub name: String,
     pub color: String,
     pub role: String,
@@ -54,8 +55,8 @@ impl FromRequestParts<AppState> for CurrentUser {
             .ok_or_else(|| AppError::unauthorized("Non connecté"))?;
         let hash = sha256_hex(&token);
 
-        let row: Option<(String, String, String, String, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-            "SELECT u.id, u.email, u.name, u.color, u.role, s.last_seen_at
+        let row: Option<(String, String, Option<String>, String, String, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+            "SELECT u.id, u.username, u.email, u.name, u.color, u.role, s.last_seen_at
              FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0",
         )
@@ -63,7 +64,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         .bind(now())
         .fetch_optional(&state.db)
         .await?;
-        let (id, email, name, color, role, last_seen) = row.ok_or_else(|| AppError::unauthorized("Session expirée"))?;
+        let (id, username, email, name, color, role, last_seen) = row.ok_or_else(|| AppError::unauthorized("Session expirée"))?;
 
         // Session glissante : prolongée au plus une fois par heure pour limiter les écritures.
         if now() - last_seen > Duration::hours(1) {
@@ -76,7 +77,7 @@ impl FromRequestParts<AppState> for CurrentUser {
                 .await?;
         }
 
-        Ok(CurrentUser { id, email, name, color, role, session: Some(hash) })
+        Ok(CurrentUser { id, username, email, name, color, role, session: Some(hash) })
     }
 }
 
@@ -86,7 +87,7 @@ async fn from_api_token(state: &AppState, token: &str) -> AppResult<CurrentUser>
     }
     let hash = sha256_hex(token);
     let user: Option<CurrentUser> = sqlx::query_as(
-        "SELECT u.id, u.email, u.name, u.color, u.role
+        "SELECT u.id, u.username, u.email, u.name, u.color, u.role
          FROM api_tokens t JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = ? AND u.disabled = 0",
     )
