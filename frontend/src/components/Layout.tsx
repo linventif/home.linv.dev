@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router';
 import { CalendarDays, Car, Home, House, LayoutDashboard, NotebookPen, TriangleAlert } from 'lucide-react';
 import type { Me } from '../lib/types';
 import { Avatar } from './ui';
+import { PasskeyPrompt } from './PasskeyPrompt';
 
 const NAV = [
 	{ to: '/', label: 'Accueil', icon: Home, end: true },
@@ -71,6 +72,7 @@ export default function Layout({ me }: { me: Me }) {
 				</header>
 
 				<main className={`mx-auto w-full px-4 py-4 lg:py-8 pb-dock lg:pb-8 ${isAdmin ? 'max-w-7xl' : 'max-w-3xl'}`}>
+					{!isAdmin && <PasskeyPrompt me={me} />}
 					<Outlet />
 				</main>
 
