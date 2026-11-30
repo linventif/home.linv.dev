@@ -1,0 +1,89 @@
+# home.linv.dev — hub familial
+
+Appli de gestion de la maison, pensée pour le téléphone (PWA installable sur Android) avec un tableau de
+bord admin / debug pour PC.
+
+- **Voitures** : qui a pris quelle voiture, retour prévu, réservations avec détection des conflits,
+  kilométrage, « il faut faire le plein ».
+- **Agenda commun** : les emplois du temps de chacun (récurrences, événements privés « Occupé »),
+  import des agendas externes (lien ICS Google / Outlook / Pronote…) et abonnement ICS pour voir l'agenda
+  de la maison dans le calendrier du téléphone.
+- **Notes communes** : notes libres et listes à cocher (courses…), épinglables sur l'accueil.
+- **Signalements** : « cuisine pas rangée », « plus de PQ », pannes… avec statut, assignation, commentaires.
+- **Maison connectée** : capteurs de la piscine via l'API du sous-module [`modules/iot`](modules/iot)
+  (firmware ESP32 dans [`modules/auto-pool-pump`](modules/auto-pool-pump)).
+- **Connexion** : code à usage unique par e-mail, passkey (empreinte / code du téléphone), mot de passe.
+- **API** REST + jetons d'API personnels (`Authorization: Bearer hub_…`) pour la domotique et les scripts.
+
+## Architecture
+
+```text
+frontend/   React 19 + TypeScript, Tailwind CSS 4, daisyUI 5, TanStack Query, PWA (vite-plugin-pwa)
+backend/    Rust : axum, sqlx + SQLite (fichier local, migrations embarquées), webauthn-rs, lettre
+modules/    sous-modules git : iot (API capteurs + site), auto-pool-pump (firmware ESP32 de la pompe)
+infra/      Terraform : déploiement dans un LXC sur Proxmox (pve-colloc) + tunnel Cloudflare
+```
+
+Une seule image Docker : le binaire Rust sert l'API sous `/api` et la webapp compilée pour tout le reste.
+La base est un fichier SQLite (`/data/home.db` dans le conteneur).
+
+## Développement
+
+```bash
+git clone --recurse-submodules https://github.com/linventif/home.linv.dev.git
+cd home.linv.dev
+
+# API (http://127.0.0.1:8080) — crée data/home.db et l'admin au premier lancement
+cd backend
+ADMIN_EMAIL=moi@example.com ADMIN_PASSWORD=motdepasse123 cargo run
+
+# Webapp (http://localhost:5173, /api relayé vers le backend)
+cd frontend
+bun install
+bun run dev
+```
+
+Sans SMTP configuré, les codes de connexion par e-mail sont écrits dans les logs du backend et visibles dans
+**Admin → E-mails**. En dev, `PUBLIC_URL` vaut `http://localhost:5173` par défaut : les passkeys marchent sur
+`localhost`.
+
+Tests : `cargo test` (backend : import/export ICS) et `bun run build` (typage + build du front).
+
+Toutes les variables d'environnement sont décrites dans [`.env.example`](.env.example).
+
+## API
+
+Toutes les routes sont sous `/api` et répondent en JSON (`{"error": "…"}` en cas d'erreur). Authentification
+par cookie de session (webapp) ou par jeton d'API (`Authorization: Bearer hub_…`, créé dans Profil → Jetons
+d'API).
+
+| Domaine        | Routes principales                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Connexion      | `POST /auth/password`, `POST /auth/email/request` + `/auth/email/verify`, `POST /auth/passkey/start` + `/finish`, `GET /auth/me` |
+| Compte         | `PATCH /account`, `POST /account/password`, `/account/passkeys`, `/account/sessions`, `/account/tokens`            |
+| Accueil        | `GET /dashboard`, `GET /activity`, `GET /users`                                                                     |
+| Voitures       | `GET/POST /cars`, `POST /cars/{id}/take`, `POST /cars/{id}/reserve`, `POST /trips/{id}/start`, `/return`, `/cancel`, `GET /trips?from&to` |
+| Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
+| Notes          | `GET/POST /notes`, `PATCH/DELETE /notes/{id}`                                                                       |
+| Signalements   | `GET/POST /issues`, `PATCH/DELETE /issues/{id}`, `POST /issues/{id}/comments`                                       |
+| Maison         | `GET /home`, `GET /home/pool/history?hours=24`                                                                      |
+| Admin          | `/admin/overview`, `/admin/users`, `/admin/sessions`, `/admin/requests`, `/admin/outbox`, `/admin/activity`, `/admin/settings`, `GET /admin/backup` |
+| Santé          | `GET /health`                                                                                                       |
+
+Exemple (domotique) : savoir si la Clio est dispo.
+
+```bash
+curl -s -H "Authorization: Bearer $HUB_TOKEN" https://home.linv.dev/api/cars | jq '.[] | {name, sortie: (.current != null)}'
+```
+
+## Installer l'appli sur Android
+
+Ouvrir https://home.linv.dev dans Chrome → menu ⋮ → **Installer l'application**. L'appli s'ouvre alors en
+plein écran depuis l'écran d'accueil, avec des raccourcis (appui long sur l'icône) « Prendre une voiture » et
+« Signaler un problème ». Ensuite, Profil → **Ajouter une passkey** pour se connecter à l'empreinte.
+
+## Déploiement
+
+Voir [docs/deployment/proxmox.md](docs/deployment/proxmox.md). En bref : chaque push sur `main` publie
+`ghcr.io/linventif/home.linv.dev:latest` (+ `sha-<commit>`) ; le LXC sur pve-colloc récupère la nouvelle
+image tout seul (timer toutes les 15 min).

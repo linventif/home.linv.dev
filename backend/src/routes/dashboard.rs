@@ -1,0 +1,110 @@
+//! Écran d'accueil : tout ce qu'il faut voir d'un coup d'œil sur le téléphone.
+
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+use crate::{
+    auth::CurrentUser,
+    error::AppResult,
+    routes::{calendar, cars, issues, notes},
+    state::AppState,
+};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/dashboard", get(dashboard))
+        .route("/activity", get(activity))
+        .route("/users", get(users))
+}
+
+#[derive(Serialize, FromRow)]
+pub struct ActivityEntry {
+    pub id: i64,
+    pub user_id: Option<String>,
+    pub user_name: Option<String>,
+    pub user_color: Option<String>,
+    pub kind: String,
+    pub summary: String,
+    pub entity_id: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// `include_auth` : inclure les connexions (réservé à l'admin).
+pub async fn fetch_activity(s: &AppState, limit: i64, include_auth: bool) -> AppResult<Vec<ActivityEntry>> {
+    Ok(sqlx::query_as(
+        "SELECT a.id, a.user_id, u.name AS user_name, u.color AS user_color, a.kind, a.summary, a.entity_id, a.created_at
+         FROM activity a LEFT JOIN users u ON u.id = a.user_id
+         WHERE (?1 OR a.kind != 'auth') ORDER BY a.id DESC LIMIT ?2",
+    )
+    .bind(include_auth)
+    .bind(limit.clamp(1, 500))
+    .fetch_all(&s.db)
+    .await?)
+}
+
+#[derive(Deserialize)]
+struct ActivityQuery {
+    limit: Option<i64>,
+}
+
+async fn activity(State(s): State<AppState>, _u: CurrentUser, Query(q): Query<ActivityQuery>) -> AppResult<Json<Vec<ActivityEntry>>> {
+    Ok(Json(fetch_activity(&s, q.limit.unwrap_or(50).min(200), false).await?))
+}
+
+#[derive(Serialize, FromRow)]
+pub struct Member {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub role: String,
+}
+
+async fn users(State(s): State<AppState>, _u: CurrentUser) -> AppResult<Json<Vec<Member>>> {
+    Ok(Json(
+        sqlx::query_as("SELECT id, name, color, role FROM users WHERE disabled = 0 ORDER BY name")
+            .fetch_all(&s.db)
+            .await?,
+    ))
+}
+
+#[derive(Serialize)]
+struct Dashboard {
+    cars: Vec<cars::CarWithStatus>,
+    /// Aujourd'hui + demain.
+    events: Vec<calendar::Occurrence>,
+    open_issues: Vec<issues::Issue>,
+    pinned_notes: Vec<notes::Note>,
+    activity: Vec<ActivityEntry>,
+}
+
+#[derive(Deserialize)]
+struct DashboardQuery {
+    /// Début de la journée locale du téléphone (sinon minuit dans le fuseau de la maison).
+    day_start: Option<DateTime<Utc>>,
+}
+
+async fn dashboard(State(s): State<AppState>, u: CurrentUser, Query(q): Query<DashboardQuery>) -> AppResult<Json<Dashboard>> {
+    let day_start = q.day_start.unwrap_or_else(|| {
+        let local = Utc::now().with_timezone(&s.config.timezone).date_naive().and_hms_opt(0, 0, 0).unwrap();
+        local.and_local_timezone(s.config.timezone).earliest().map(|d| d.with_timezone(&Utc)).unwrap_or_else(Utc::now)
+    });
+
+    let car_rows: Vec<cars::Car> = sqlx::query_as("SELECT * FROM cars WHERE archived = 0 ORDER BY name").fetch_all(&s.db).await?;
+    let mut car_list = Vec::new();
+    for c in car_rows {
+        car_list.push(cars::car_status(&s, c).await?);
+    }
+
+    let events = calendar::occurrences(&s, Some(&u), day_start, day_start + Duration::days(2), None).await?;
+    let open_issues = issues::fetch_open_issues(&s).await?;
+    let pinned_notes = notes::fetch_notes(&s, false).await?.into_iter().filter(|n| n.pinned).take(6).collect();
+    let activity = fetch_activity(&s, 15, false).await?;
+
+    Ok(Json(Dashboard { cars: car_list, events, open_issues, pinned_notes, activity }))
+}

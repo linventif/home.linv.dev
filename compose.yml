@@ -1,0 +1,24 @@
+# Stack du hub familial : une seule image (API Rust + webapp), base SQLite dans un volume.
+services:
+  app:
+    image: ghcr.io/linventif/home.linv.dev:${IMAGE_TAG:-latest}
+    build:
+      context: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite:///data/home.db
+      BIND_ADDR: 0.0.0.0:8080
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\":true' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  data:

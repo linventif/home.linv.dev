@@ -1,0 +1,154 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { startOfDay } from 'date-fns';
+import { CalendarPlus, ChevronRight, TriangleAlert } from 'lucide-react';
+import { get } from '../lib/api';
+import { EVENT_CATEGORIES, ago, dayLabel, range } from '../lib/format';
+import { useMe } from '../lib/hooks';
+import type { Dashboard, HomeOverview } from '../lib/types';
+import { CarCard } from '../components/CarCard';
+import { EventModal } from '../components/EventModal';
+import { Avatar, ErrorBox, Loading } from '../components/ui';
+import { IssueFormModal, IssueRow } from './Issues';
+import { NoteCard } from './Notes';
+import { PoolSummary } from './House';
+
+function greeting(): string {
+	const h = new Date().getHours();
+	if (h < 5) return 'Bonne nuit';
+	if (h < 12) return 'Bonjour';
+	if (h < 18) return 'Bon après-midi';
+	return 'Bonsoir';
+}
+
+function Section({ title, to, children }: { title: string; to?: string; children: React.ReactNode }) {
+	return (
+		<section className="flex flex-col gap-2">
+			<div className="flex items-center justify-between">
+				<h2 className="font-semibold text-lg">{title}</h2>
+				{to && (
+					<Link to={to} className="btn btn-ghost btn-xs">
+						Tout voir <ChevronRight size={14} />
+					</Link>
+				)}
+			</div>
+			{children}
+		</section>
+	);
+}
+
+export default function Home() {
+	const me = useMe().data!;
+	const dash = useQuery({
+		queryKey: ['dashboard'],
+		queryFn: () => get<Dashboard>(`/dashboard?day_start=${startOfDay(new Date()).toISOString()}`),
+		refetchInterval: 60_000,
+	});
+	const home = useQuery({ queryKey: ['home'], queryFn: () => get<HomeOverview>('/home'), staleTime: 60_000 });
+	const [reporting, setReporting] = useState(false);
+	const [addingEvent, setAddingEvent] = useState(false);
+
+	if (dash.isPending) return <Loading />;
+	if (dash.isError) return <ErrorBox error={dash.error} retry={() => dash.refetch()} />;
+	const d = dash.data;
+	const firstName = me.name.split(' ')[0];
+
+	return (
+		<div className="flex flex-col gap-6">
+			<div>
+				<h1 className="text-2xl font-bold">
+					{greeting()} {firstName} 👋
+				</h1>
+				<p className="text-base-content/60 text-sm">
+					{d.open_issues.length === 0 ? 'Rien à signaler à la maison.' : `${d.open_issues.length} chose${d.open_issues.length > 1 ? 's' : ''} à faire à la maison.`}
+				</p>
+			</div>
+
+			<div className="grid grid-cols-2 gap-2">
+				<button className="btn btn-soft btn-primary h-auto py-3 flex-col gap-1" onClick={() => setAddingEvent(true)}>
+					<CalendarPlus size={22} /> Ajouter à l'agenda
+				</button>
+				<button className="btn btn-soft btn-warning h-auto py-3 flex-col gap-1" onClick={() => setReporting(true)}>
+					<TriangleAlert size={22} /> Signaler un souci
+				</button>
+			</div>
+
+			{home.data?.iot_configured && <PoolSummary home={home.data} compact />}
+
+			{d.cars.length > 0 && (
+				<Section title="Voitures" to="/cars">
+					<div className="grid gap-3 sm:grid-cols-2">
+						{d.cars.map((c) => (
+							<CarCard key={c.id} car={c} compact />
+						))}
+					</div>
+				</Section>
+			)}
+
+			<Section title="Aujourd'hui & demain" to="/agenda">
+				{d.events.length === 0 ? (
+					<p className="text-sm text-base-content/50">Rien dans l'agenda.</p>
+				) : (
+					<ul className="list bg-base-100 rounded-box border border-base-300">
+						{d.events.slice(0, 8).map((o) => (
+							<li key={o.key} className="list-row items-center py-2.5">
+								<div className="w-1 self-stretch rounded-full" style={{ backgroundColor: o.user_color }} />
+								<div className="min-w-0">
+									<div className="font-medium truncate">
+										{EVENT_CATEGORIES[o.category]?.emoji} {o.title}
+									</div>
+									<div className="text-xs text-base-content/60">
+										<span className="capitalize">{dayLabel(o.occurrence_start)}</span> · {range(o.occurrence_start, o.occurrence_end, o.all_day)}
+									</div>
+								</div>
+								<Avatar name={o.user_name} color={o.user_color} size="xs" />
+							</li>
+						))}
+					</ul>
+				)}
+			</Section>
+
+			{d.open_issues.length > 0 && (
+				<Section title="À faire à la maison" to="/issues">
+					<ul className="flex flex-col gap-2">
+						{d.open_issues.slice(0, 4).map((i) => (
+							<li key={i.id}>
+								<IssueRow issue={i} />
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
+
+			{d.pinned_notes.length > 0 && (
+				<Section title="Notes épinglées" to="/notes">
+					<div className="columns-1 sm:columns-2 gap-3 [&>*]:mb-3">
+						{d.pinned_notes.map((n) => (
+							<NoteCard key={n.id} note={n} />
+						))}
+					</div>
+				</Section>
+			)}
+
+			{d.activity.length > 0 && (
+				<Section title="Dernières nouvelles">
+					<ul className="flex flex-col gap-2.5">
+						{d.activity.map((a) => (
+							<li key={a.id} className="flex items-center gap-3 text-sm">
+								<Avatar name={a.user_name} color={a.user_color} size="xs" />
+								<span className="flex-1 min-w-0">
+									<b>{a.user_name ?? 'Quelqu’un'}</b> {a.summary}
+								</span>
+								<span className="text-xs text-base-content/50 shrink-0">{ago(a.created_at)}</span>
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
+
+			{reporting && <IssueFormModal onClose={() => setReporting(false)} />}
+			{addingEvent && <EventModal occurrence={null} defaultDay={null} onClose={() => setAddingEvent(false)} />}
+		</div>
+	);
+}

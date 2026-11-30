@@ -1,0 +1,82 @@
+@import 'tailwindcss';
+
+@plugin 'daisyui' {
+	themes:
+		maison --default,
+		maison-dark --prefersdark;
+}
+
+@plugin 'daisyui/theme' {
+	name: 'maison';
+	default: true;
+	color-scheme: light;
+	--color-base-100: oklch(99% 0.003 260);
+	--color-base-200: oklch(96.5% 0.006 260);
+	--color-base-300: oklch(92% 0.01 260);
+	--color-base-content: oklch(25% 0.03 265);
+	--color-primary: oklch(51% 0.23 277);
+	--color-primary-content: oklch(98% 0.01 277);
+	--color-secondary: oklch(65% 0.2 350);
+	--color-secondary-content: oklch(98% 0.01 350);
+	--color-accent: oklch(70% 0.14 182);
+	--color-accent-content: oklch(20% 0.04 182);
+	--color-neutral: oklch(30% 0.03 265);
+	--color-neutral-content: oklch(96% 0.01 265);
+	--color-info: oklch(68% 0.15 237);
+	--color-success: oklch(68% 0.17 150);
+	--color-warning: oklch(80% 0.16 80);
+	--color-error: oklch(62% 0.22 25);
+	--radius-selector: 1rem;
+	--radius-field: 0.75rem;
+	--radius-box: 1.25rem;
+	--size-selector: 0.25rem;
+	--size-field: 0.25rem;
+	--border: 1px;
+	--depth: 1;
+	--noise: 0;
+}
+
+@plugin 'daisyui/theme' {
+	name: 'maison-dark';
+	prefersdark: true;
+	color-scheme: dark;
+	--color-base-100: oklch(22% 0.02 265);
+	--color-base-200: oklch(18% 0.02 265);
+	--color-base-300: oklch(30% 0.025 265);
+	--color-base-content: oklch(93% 0.01 265);
+	--color-primary: oklch(66% 0.19 277);
+	--color-primary-content: oklch(15% 0.03 277);
+	--color-secondary: oklch(72% 0.17 350);
+	--color-secondary-content: oklch(15% 0.03 350);
+	--color-accent: oklch(75% 0.13 182);
+	--color-accent-content: oklch(18% 0.04 182);
+	--color-neutral: oklch(32% 0.03 265);
+	--color-neutral-content: oklch(93% 0.01 265);
+	--color-info: oklch(72% 0.14 237);
+	--color-success: oklch(72% 0.16 150);
+	--color-warning: oklch(82% 0.15 80);
+	--color-error: oklch(68% 0.2 25);
+	--radius-selector: 1rem;
+	--radius-field: 0.75rem;
+	--radius-box: 1.25rem;
+	--size-selector: 0.25rem;
+	--size-field: 0.25rem;
+	--border: 1px;
+	--depth: 1;
+	--noise: 0;
+}
+
+html,
+body {
+	-webkit-tap-highlight-color: transparent;
+	overscroll-behavior-y: none;
+}
+
+/* Laisse la place à la barre de navigation du bas + zone système Android/iOS. */
+.pb-dock {
+	padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+	padding-top: env(safe-area-inset-top);
+}

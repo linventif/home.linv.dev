@@ -1,0 +1,6 @@
+[submodule "modules/auto-pool-pump"]
+	path = modules/auto-pool-pump
+	url = https://github.com/linventif/auto-pool-pump
+[submodule "modules/iot"]
+	path = modules/iot
+	url = https://github.com/linventif/iot

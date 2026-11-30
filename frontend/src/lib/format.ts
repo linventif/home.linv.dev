@@ -1,0 +1,94 @@
+import { format, formatDistanceToNowStrict, isSameDay, isToday, isTomorrow, isYesterday } from 'date-fns';
+import { fr } from 'date-fns/locale';
+
+export const fmt = (d: Date | string, pattern: string) => format(new Date(d), pattern, { locale: fr });
+
+export const time = (d: Date | string) => fmt(d, 'HH:mm');
+
+/** « aujourd'hui », « demain », « lun. 3 déc. » */
+export function dayLabel(d: Date | string): string {
+	const date = new Date(d);
+	if (isToday(date)) return "aujourd'hui";
+	if (isTomorrow(date)) return 'demain';
+	if (isYesterday(date)) return 'hier';
+	return fmt(date, 'EEE d MMM');
+}
+
+/** « aujourd'hui 14:30 », « demain 08:00 », « lun. 3 déc. 09:00 » */
+export const dayTime = (d: Date | string) => `${dayLabel(d)} ${time(d)}`;
+
+export function range(start: string, end: string | null, allDay = false): string {
+	if (allDay) return 'Toute la journée';
+	if (!end) return `à partir de ${time(start)}`;
+	if (isSameDay(new Date(start), new Date(end))) return `${time(start)} – ${time(end)}`;
+	return `${dayTime(start)} → ${dayTime(end)}`;
+}
+
+export const ago = (d: Date | string) => `il y a ${formatDistanceToNowStrict(new Date(d), { locale: fr })}`;
+export const inDelay = (d: Date | string) => `dans ${formatDistanceToNowStrict(new Date(d), { locale: fr })}`;
+
+/** Valeur d'un <input type="datetime-local"> (heure locale du téléphone). */
+export function toLocalInput(d: Date): string {
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function toDateInput(d: Date): string {
+	return toLocalInput(d).slice(0, 10);
+}
+
+export const fromLocalInput = (v: string) => new Date(v).toISOString();
+
+export function initials(name: string | null | undefined): string {
+	if (!name) return '?';
+	return name
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((p) => p[0]!.toUpperCase())
+		.join('');
+}
+
+export const ISSUE_CATEGORIES: Record<string, { label: string; emoji: string }> = {
+	cleaning: { label: 'Ménage', emoji: '🧹' },
+	kitchen: { label: 'Cuisine', emoji: '🍽️' },
+	bathroom: { label: 'Salle de bain', emoji: '🚿' },
+	breakdown: { label: 'Panne', emoji: '🔧' },
+	supplies: { label: 'À racheter', emoji: '🛒' },
+	garden: { label: 'Jardin', emoji: '🌿' },
+	pool: { label: 'Piscine', emoji: '🏊' },
+	car: { label: 'Voiture', emoji: '🚗' },
+	other: { label: 'Autre', emoji: '📌' },
+};
+
+export const EVENT_CATEGORIES: Record<string, { label: string; emoji: string }> = {
+	work: { label: 'Travail', emoji: '💼' },
+	school: { label: 'Cours', emoji: '🎓' },
+	sport: { label: 'Sport', emoji: '⚽' },
+	health: { label: 'Santé', emoji: '🩺' },
+	personal: { label: 'Perso', emoji: '🙂' },
+	family: { label: 'Famille', emoji: '👨‍👩‍👧' },
+	travel: { label: 'Voyage', emoji: '✈️' },
+	other: { label: 'Autre', emoji: '📌' },
+};
+
+export const RECURRENCES: Record<string, string> = {
+	daily: 'Tous les jours',
+	weekly: 'Toutes les semaines',
+	biweekly: 'Toutes les 2 semaines',
+	monthly: 'Tous les mois',
+};
+
+export const PRIORITIES: Record<string, { label: string; badge: string }> = {
+	low: { label: 'Pas urgent', badge: 'badge-ghost' },
+	normal: { label: 'Normal', badge: 'badge-info' },
+	high: { label: 'Urgent', badge: 'badge-error' },
+};
+
+export const STATUSES: Record<string, { label: string; badge: string }> = {
+	open: { label: 'À faire', badge: 'badge-warning' },
+	in_progress: { label: 'En cours', badge: 'badge-info' },
+	resolved: { label: 'Réglé', badge: 'badge-success' },
+};
+
+export const COLORS = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22c55e', '#0ea5e9', '#64748b'];

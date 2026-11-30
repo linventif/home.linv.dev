@@ -1,0 +1,26 @@
+# Surcharge appliquée au compose.yml du projet dans le LXC Proxmox :
+#
+#   docker compose -f compose.yml -f compose.proxmox.yml up -d      (ce que lance homectl)
+#
+# - rien n'est publié sur l'adresse du CT : le hub écoute sur 127.0.0.1, le tunnel s'y connecte localement ;
+# - pas de build dans le CT : l'image vient de GHCR (${IMAGE_TAG} = latest ou sha-<commit> pour épingler).
+
+services:
+  app:
+    image: ghcr.io/linventif/home.linv.dev:${IMAGE_TAG:-latest}
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  # Tunnel Cloudflare sortant (profil `tunnel`, activé quand un jeton est fourni).
+  # Réseau hôte pour que le nom public cible http://localhost:8080.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    env_file:
+      - cloudflared.env
+    network_mode: host
+    restart: unless-stopped
+    profiles:
+      - tunnel

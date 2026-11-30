@@ -1,0 +1,11 @@
+**/node_modules
+**/target
+frontend/dist
+frontend/dev-dist
+backend/data
+infra
+modules
+.git
+*.db
+*.db-*
+.env
