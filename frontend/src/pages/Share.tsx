@@ -6,30 +6,11 @@ import { del, errorMessage, get, patch, post } from '../lib/api';
 import { ago, fileSize } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
 import type { Clip } from '../lib/types';
+import { shrinkImage } from '../lib/image';
 import { useToast } from '../components/toast';
 import { Avatar, Empty, ErrorBox, Loading, PageHeader } from '../components/ui';
 
 const KEY = ['clips'];
-const MAX_SIDE = 2560;
-
-/** Réduit les grosses photos (téléphone) avant l'envoi ; renvoie le fichier d'origine si ce n'est pas utile. */
-async function shrinkImage(file: File): Promise<File> {
-	if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 1.5 * 1024 * 1024) return file;
-	try {
-		const bmp = await createImageBitmap(file);
-		const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-		const canvas = document.createElement('canvas');
-		canvas.width = Math.round(bmp.width * scale);
-		canvas.height = Math.round(bmp.height * scale);
-		canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-		const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
-		if (!blob || blob.size >= file.size) return file;
-		return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
-	} catch {
-		return file;
-	}
-}
-
 async function uploadFile(file: File, caption: string) {
 	const form = new FormData();
 	if (caption.trim()) form.append('text', caption.trim());

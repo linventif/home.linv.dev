@@ -76,7 +76,7 @@ d'API).
 | Voitures       | `GET/POST /cars`, `POST /cars/{id}/take`, `POST /cars/{id}/reserve`, `POST /trips/{id}/start`, `/return`, `/cancel`, `GET /trips?from&to` |
 | Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
 | Notes          | `GET/POST /notes`, `PATCH/DELETE /notes/{id}`                                                                       |
-| Signalements   | `GET/POST /issues`, `PATCH/DELETE /issues/{id}`, `POST /issues/{id}/comments`                                       |
+| Signalements   | `GET/POST /issues`, `PATCH/DELETE /issues/{id}`, `POST /issues/{id}/comments`, `POST /issues/{id}/photos` (multipart `file`), `GET/DELETE /issues/photos/{id}` |
 | Inventaire     | `GET/POST /inventory`, `PATCH/DELETE /inventory/{id}` (`adjust` : ±n), `POST /inventory/{id}/to-shopping` |
 | Coffre         | `GET/POST /vault`, `PATCH/DELETE /vault/{id}`, `GET /vault/{id}/secret` (vérification récente) ; `POST /auth/verify/start` + `/finish` |
 | Courses        | `GET/POST /shopping`, `PATCH/DELETE /shopping/{id}`, `POST /shopping/clear`, `GET /shopping/suggestions`            |

@@ -146,6 +146,15 @@ export interface Issue {
 	created_at: string;
 	updated_at: string;
 	comment_count: number;
+	photo_count: number;
+	cover_photo: string | null;
+}
+
+export interface IssuePhoto {
+	id: string;
+	user_id: string | null;
+	user_name: string | null;
+	created_at: string;
 }
 
 export interface Comment {
@@ -159,6 +168,7 @@ export interface Comment {
 
 export interface IssueDetail extends Issue {
 	comments: Comment[];
+	photos: IssuePhoto[];
 }
 
 export interface Activity {

@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { MessageCircle } from 'lucide-react';
+import { Camera, MessageCircle } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { PhotoPicker } from '../components/PhotoPicker';
+import { uploadIssuePhotos } from '../lib/image';
+import { errorMessage } from '../lib/api';
+import { useToast } from '../components/toast';
 import { get, post } from '../lib/api';
 import { ISSUE_CATEGORIES, PRIORITIES, STATUSES, ago } from '../lib/format';
 import { useAction, useMe, useMembers } from '../lib/hooks';
@@ -67,7 +72,11 @@ export function IssueRow({ issue: i }: { issue: Issue }) {
 	const cat = ISSUE_CATEGORIES[i.category] ?? ISSUE_CATEGORIES.other!;
 	return (
 		<Link to={`/issues/${i.id}`} className="flex items-center gap-3 rounded-box bg-base-100 border border-base-300 p-3 hover:border-primary transition">
-			<div className="text-2xl w-10 h-10 grid place-items-center rounded-xl bg-base-200 shrink-0">{cat.emoji}</div>
+			{i.cover_photo ? (
+				<img src={`/api/issues/photos/${i.cover_photo}`} alt="" loading="lazy" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+			) : (
+				<div className="text-2xl w-10 h-10 grid place-items-center rounded-xl bg-base-200 shrink-0">{cat.emoji}</div>
+			)}
 			<div className="min-w-0 flex-1">
 				<div className="font-medium leading-tight break-words">{i.title}</div>
 				<div className="text-xs text-base-content/60 mt-0.5">
@@ -82,6 +91,11 @@ export function IssueRow({ issue: i }: { issue: Issue }) {
 					<span className={`badge badge-sm badge-soft ${STATUSES[i.status]!.badge}`}>{STATUSES[i.status]!.label}</span>
 				</div>
 				<div className="flex items-center gap-1 text-xs text-base-content/60">
+					{i.photo_count > 0 && (
+						<span className="flex items-center gap-0.5">
+							<Camera size={12} /> {i.photo_count}
+						</span>
+					)}
 					{i.comment_count > 0 && (
 						<span className="flex items-center gap-0.5">
 							<MessageCircle size={12} /> {i.comment_count}
@@ -103,10 +117,30 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 	const [description, setDescription] = useState('');
 	const [priority, setPriority] = useState('normal');
 	const [assigned, setAssigned] = useState('');
+	const [photos, setPhotos] = useState<File[]>([]);
+	const qc = useQueryClient();
+	const toast = useToast();
 
 	const create = useAction(
-		() => post('/issues', { title, category, location, description, priority, assigned_to: assigned || null }),
-		{ invalidate: [['issues'], ['dashboard'], ['activity']], success: 'Signalement envoyé', onSuccess: onClose },
+		async () => {
+			const issue = await post<{ id: string }>('/issues', { title, category, location, description, priority, assigned_to: assigned || null });
+			if (photos.length) {
+				try {
+					await uploadIssuePhotos(issue.id, photos);
+				} catch (e) {
+					toast(`Signalement créé, mais photo non envoyée : ${errorMessage(e)}`, 'error');
+				}
+			}
+			return issue;
+		},
+		{
+			invalidate: [['issues'], ['dashboard'], ['activity']],
+			success: 'Signalement envoyé',
+			onSuccess: () => {
+				qc.invalidateQueries({ queryKey: ['issues'] });
+				onClose();
+			},
+		},
 	);
 
 	return (
@@ -175,8 +209,11 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 				<Field label="Détails (facultatif)">
 					<textarea className="textarea w-full" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
 				</Field>
+				<Field label="Photos (facultatif)">
+					<PhotoPicker files={photos} onChange={setPhotos} />
+				</Field>
 				<button className="btn btn-primary mt-4" disabled={create.isPending}>
-					{create.isPending && <span className="loading loading-spinner loading-sm" />} Signaler
+					{create.isPending && <span className="loading loading-spinner loading-sm" />} {create.isPending && photos.length ? 'Envoi des photos…' : 'Signaler'}
 				</button>
 			</form>
 		</Modal>

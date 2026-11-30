@@ -22,6 +22,11 @@ pub fn router() -> Router<AppState> {
         .route("/issues", get(list_issues).post(create_issue))
         .route("/issues/{id}", get(get_issue).patch(update_issue).delete(delete_issue))
         .route("/issues/{id}/comments", post(add_comment))
+        .route(
+            "/issues/{id}/photos",
+            post(upload_photos).layer(axum::extract::DefaultBodyLimit::max(4 * MAX_PHOTO_BYTES + 64 * 1024)),
+        )
+        .route("/issues/photos/{pid}", get(get_photo).delete(delete_photo))
 }
 
 pub const CATEGORIES: &[&str] = &["cleaning", "kitchen", "bathroom", "breakdown", "supplies", "garden", "pool", "car", "other"];
@@ -46,6 +51,17 @@ pub struct Issue {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub comment_count: i64,
+    pub photo_count: i64,
+    /// Première photo (miniature dans la liste).
+    pub cover_photo: Option<String>,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct Photo {
+    pub id: String,
+    pub user_id: Option<String>,
+    pub user_name: Option<String>,
+    pub created_at: DateTime<Utc>,
 }
 
 macro_rules! issue_select {
@@ -53,7 +69,9 @@ macro_rules! issue_select {
         "SELECT i.id, i.title, i.description, i.category, i.location, i.priority, i.status,
     i.reported_by, r.name AS reported_by_name, i.assigned_to, a.name AS assigned_to_name, rb.name AS resolved_by_name,
     i.resolved_at, i.created_at, i.updated_at,
-    (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = i.id) AS comment_count
+    (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = i.id) AS comment_count,
+    (SELECT COUNT(*) FROM issue_photos p WHERE p.issue_id = i.id) AS photo_count,
+    (SELECT p.id FROM issue_photos p WHERE p.issue_id = i.id ORDER BY p.created_at LIMIT 1) AS cover_photo
     FROM issues i LEFT JOIN users r ON r.id = i.reported_by LEFT JOIN users a ON a.id = i.assigned_to
     LEFT JOIN users rb ON rb.id = i.resolved_by"
     };
@@ -74,6 +92,7 @@ pub struct IssueDetail {
     #[serde(flatten)]
     issue: Issue,
     comments: Vec<Comment>,
+    photos: Vec<Photo>,
 }
 
 #[derive(Deserialize)]
@@ -120,7 +139,14 @@ async fn get_issue(State(s): State<AppState>, _u: CurrentUser, Path(id): Path<St
     .bind(&id)
     .fetch_all(&s.db)
     .await?;
-    Ok(Json(IssueDetail { issue, comments }))
+    let photos = sqlx::query_as(
+        "SELECT p.id, p.user_id, u.name AS user_name, p.created_at
+         FROM issue_photos p LEFT JOIN users u ON u.id = p.user_id WHERE p.issue_id = ? ORDER BY p.created_at",
+    )
+    .bind(&id)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(IssueDetail { issue, comments, photos }))
 }
 
 #[derive(Deserialize)]
@@ -237,7 +263,100 @@ async fn delete_issue(State(s): State<AppState>, u: CurrentUser, Path(id): Path<
     if i.reported_by.as_deref() != Some(u.id.as_str()) && !u.is_admin() {
         return Err(AppError::forbidden("Seul l'auteur ou un admin peut supprimer ce signalement"));
     }
+    let photos: Vec<(String,)> = sqlx::query_as("SELECT id FROM issue_photos WHERE issue_id = ?").bind(&id).fetch_all(&s.db).await?;
     sqlx::query("DELETE FROM issues WHERE id = ?").bind(&id).execute(&s.db).await?;
+    for (pid,) in photos {
+        let _ = tokio::fs::remove_file(photo_path(&s, &pid)).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// --- Photos -----------------------------------------------------------------------------------
+
+const MAX_PHOTO_BYTES: usize = 15 * 1024 * 1024;
+const PHOTO_MIME: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
+
+fn photo_path(s: &AppState, id: &str) -> std::path::PathBuf {
+    s.config.upload_dir.join("issues").join(id)
+}
+
+/// Envoi multipart : un ou plusieurs champs `file` (images uniquement, 15 Mo max chacune).
+async fn upload_photos(
+    State(s): State<AppState>,
+    u: CurrentUser,
+    Path(id): Path<String>,
+    mut form: axum::extract::Multipart,
+) -> AppResult<Json<Vec<String>>> {
+    let issue = fetch_issue(&s, &id).await?;
+    tokio::fs::create_dir_all(s.config.upload_dir.join("issues")).await.map_err(AppError::internal)?;
+    let mut saved = Vec::new();
+    while let Some(field) = form.next_field().await.map_err(|e| AppError::bad_request(format!("Envoi invalide : {e}")))? {
+        if field.name() != Some("file") {
+            continue;
+        }
+        let mime = field.content_type().unwrap_or("").to_ascii_lowercase();
+        if !PHOTO_MIME.contains(&mime.as_str()) {
+            return Err(AppError::bad_request("Seules les photos (JPEG, PNG, WebP…) sont acceptées"));
+        }
+        let bytes = field.bytes().await.map_err(|_| AppError::new(StatusCode::PAYLOAD_TOO_LARGE, "Photo trop lourde (15 Mo max)"))?;
+        crate::ensure!(!bytes.is_empty(), "Photo vide");
+        if bytes.len() > MAX_PHOTO_BYTES {
+            return Err(AppError::new(StatusCode::PAYLOAD_TOO_LARGE, "Photo trop lourde (15 Mo max)"));
+        }
+        let pid = new_id();
+        tokio::fs::write(photo_path(&s, &pid), &bytes).await.map_err(AppError::internal)?;
+        sqlx::query("INSERT INTO issue_photos (id, issue_id, user_id, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+            .bind(&pid)
+            .bind(&id)
+            .bind(&u.id)
+            .bind(&mime)
+            .bind(bytes.len() as i64)
+            .bind(now())
+            .execute(&s.db)
+            .await?;
+        saved.push(pid);
+    }
+    crate::ensure!(!saved.is_empty(), "Aucune photo reçue");
+    sqlx::query("UPDATE issues SET updated_at = ? WHERE id = ?").bind(now()).bind(&id).execute(&s.db).await?;
+    let n = saved.len();
+    let what = if n > 1 { format!("{n} photos") } else { "une photo".into() };
+    log_activity(&s.db, Some(&u.id), "issue", &format!("a ajouté {what} à : {}", issue.title), Some(&id)).await;
+    Ok(Json(saved))
+}
+
+async fn get_photo(State(s): State<AppState>, _u: CurrentUser, Path(pid): Path<String>) -> AppResult<axum::response::Response> {
+    use axum::{body::Body, http::header, response::IntoResponse};
+    let (mime,): (String,) = sqlx::query_as("SELECT mime FROM issue_photos WHERE id = ?")
+        .bind(&pid)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or_else(|| AppError::not_found("Photo introuvable"))?;
+    let bytes = tokio::fs::read(photo_path(&s, &pid)).await.map_err(|_| AppError::not_found("Photo manquante sur le serveur"))?;
+    let mime = if PHOTO_MIME.contains(&mime.as_str()) { mime } else { "application/octet-stream".into() };
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::CACHE_CONTROL, "private, max-age=31536000, immutable".to_string()),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".to_string()),
+        ],
+        Body::from(bytes),
+    )
+        .into_response())
+}
+
+async fn delete_photo(State(s): State<AppState>, u: CurrentUser, Path(pid): Path<String>) -> AppResult<StatusCode> {
+    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT p.user_id, i.reported_by FROM issue_photos p JOIN issues i ON i.id = p.issue_id WHERE p.id = ?",
+    )
+    .bind(&pid)
+    .fetch_optional(&s.db)
+    .await?;
+    let (author, reporter) = row.ok_or_else(|| AppError::not_found("Photo introuvable"))?;
+    if author.as_deref() != Some(u.id.as_str()) && reporter.as_deref() != Some(u.id.as_str()) && !u.is_admin() {
+        return Err(AppError::forbidden("Seul l'auteur de la photo, du signalement ou un admin peut la supprimer"));
+    }
+    sqlx::query("DELETE FROM issue_photos WHERE id = ?").bind(&pid).execute(&s.db).await?;
+    let _ = tokio::fs::remove_file(photo_path(&s, &pid)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
