@@ -62,7 +62,7 @@ bun run dev
 En dev, `PUBLIC_URL` vaut `http://localhost:5173` par défaut : les passkeys marchent sur
 `localhost`.
 
-Tests : `cargo test` (backend : import/export ICS) et `bun run build` (typage + build du front).
+Tests : `cargo test` (backend), `bun run test` (horaires de l'agenda) et `bun run build` (typage + build du front).
 
 Toutes les variables d'environnement sont décrites dans [`.env.example`](.env.example).
 

@@ -1,9 +1,19 @@
-import { format, formatDistanceToNowStrict, isSameDay, isToday, isTomorrow, isYesterday } from 'date-fns';
+import { addDays, format, formatDistanceToNowStrict, isSameDay, isToday, isTomorrow, isYesterday, startOfDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
 export const fmt = (d: Date | string, pattern: string) => format(new Date(d), pattern, { locale: fr });
 
 export const time = (d: Date | string) => fmt(d, 'HH:mm');
+
+/** Portion d'un créneau visible dans un jour du calendrier, en heure locale. */
+export function dailyTimeRange(start: Date, end: Date | null, day: Date): string {
+	const dayStart = startOfDay(day);
+	const dayEnd = addDays(dayStart, 1);
+	const visibleStart = start < dayStart ? dayStart : start;
+	if (!end) return `${time(visibleStart)} – ?`;
+	if (start <= dayStart && end >= dayEnd) return 'Journée entière';
+	return `${time(visibleStart)} – ${end >= dayEnd ? '24:00' : time(end)}`;
+}
 
 /** « aujourd'hui », « demain », « lun. 3 déc. » */
 export function dayLabel(d: Date | string): string {

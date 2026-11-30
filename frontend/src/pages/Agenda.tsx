@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { addDays, addWeeks, isToday, startOfDay, startOfWeek } from 'date-fns';
+import { addDays, addWeeks, isSameDay, isToday, startOfWeek } from 'date-fns';
 import { CalendarPlus, ChevronLeft, ChevronRight, Lock, MapPin, Repeat, Settings2 } from 'lucide-react';
 import { get } from '../lib/api';
-import { EVENT_CATEGORIES, fmt, time } from '../lib/format';
+import { EVENT_CATEGORIES, dailyTimeRange, fmt } from '../lib/format';
 import { useMe, useMembers } from '../lib/hooks';
 import type { Occurrence, Trip } from '../lib/types';
 import { Avatar, ErrorBox, Fab, Loading, PageHeader } from '../components/ui';
@@ -58,7 +58,9 @@ export default function Agenda() {
 				.sort((a, b) => {
 					const ad = a.type === 'event' && a.occ.all_day ? 0 : 1;
 					const bd = b.type === 'event' && b.occ.all_day ? 0 : 1;
-					return ad - bd || a.start.getTime() - b.start.getTime();
+					return ad - bd
+						|| Math.max(a.start.getTime(), d.getTime()) - Math.max(b.start.getTime(), d.getTime())
+						|| a.start.getTime() - b.start.getTime();
 				});
 		});
 	}, [events.data, trips.data, days, showCars, who]);
@@ -145,7 +147,7 @@ export default function Agenda() {
 											it.type === 'event' ? (
 												<EventRow key={it.key} occ={it.occ} day={d} onClick={() => setEditing(it.occ)} />
 											) : (
-												<TripRow key={it.key} trip={it.trip} start={it.start} end={it.end} />
+												<TripRow key={it.key} trip={it.trip} start={it.start} end={it.end} day={d} />
 											),
 										)}
 									</ul>
@@ -177,7 +179,7 @@ export default function Agenda() {
 
 function EventRow({ occ, day, onClick }: { occ: Occurrence; day: Date; onClick: () => void }) {
 	const start = new Date(occ.occurrence_start);
-	const startsBefore = start < startOfDay(day);
+	const end = new Date(occ.occurrence_end);
 	return (
 		<li className="min-w-0">
 			<button
@@ -188,7 +190,7 @@ function EventRow({ occ, day, onClick }: { occ: Occurrence; day: Date; onClick: 
 				<span className="min-w-0 flex-1">
 					<span className="flex items-center justify-between gap-2 mb-1">
 						<span className="text-xs text-base-content/60 whitespace-nowrap">
-							{occ.all_day ? 'Journée' : startsBefore ? `→ ${time(occ.occurrence_end)}` : `${time(start)} – ${time(occ.occurrence_end)}`}
+							{occ.all_day ? 'Journée' : dailyTimeRange(start, end, day)}
 						</span>
 						<Avatar userId={occ.user_id} name={occ.user_name} color={occ.user_color} size="xs" />
 					</span>
@@ -213,14 +215,16 @@ function EventRow({ occ, day, onClick }: { occ: Occurrence; day: Date; onClick: 
 	);
 }
 
-function TripRow({ trip, start, end }: { trip: Trip; start: Date; end: Date }) {
+function TripRow({ trip, start, end, day }: { trip: Trip; start: Date; end: Date; day: Date }) {
+	// « Maintenant » sert à placer une sortie sans retour prévu, pas à inventer une heure de retour.
+	const unknownEnd = trip.status === 'ongoing' && !trip.end_at && !trip.returned_at && isSameDay(end, day);
 	return (
 		<li className="min-w-0 flex items-stretch gap-2 p-1.5 -m-0.5 rounded-lg bg-base-200/60">
 			<span className="w-1 rounded-full shrink-0" style={{ backgroundColor: trip.car_color }} />
 			<span className="min-w-0 flex-1">
 				<span className="flex items-center justify-between gap-2 mb-1">
 					<span className="text-xs text-base-content/60 whitespace-nowrap">
-						{time(start)} – {trip.status === 'ongoing' && !trip.end_at ? '?' : time(end)}
+						{dailyTimeRange(start, unknownEnd ? null : end, day)}
 					</span>
 					<Avatar userId={trip.user_id} name={trip.user_name} color={trip.user_color} size="xs" />
 				</span>
