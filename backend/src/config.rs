@@ -25,6 +25,8 @@ pub struct Config {
     pub static_dir: Option<PathBuf>,
     /// Dossier des fichiers partagés (photos…).
     pub upload_dir: PathBuf,
+    pub vault_key: Option<String>,
+    pub vault_key_file: PathBuf,
     pub admin_username: String,
     pub admin_email: Option<String>,
     /// Connexion par code e-mail (par défaut : seulement si SMTP est configuré).
@@ -98,6 +100,8 @@ impl Config {
             extra_origins,
             static_dir,
             upload_dir: var("UPLOAD_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data/uploads")),
+            vault_key: var("VAULT_KEY"),
+            vault_key_file: var("VAULT_KEY_FILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data/vault.key")),
             admin_username: var("ADMIN_USERNAME").unwrap_or_else(|| "admin".into()),
             admin_email: var("ADMIN_EMAIL"),
             admin_name: var("ADMIN_NAME").unwrap_or_else(|| "Admin".into()),

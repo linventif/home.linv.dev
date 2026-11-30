@@ -13,6 +13,7 @@ import { Avatar, ErrorBox, Loading } from '../components/ui';
 import { IssueFormModal, IssueRow } from './Issues';
 import { NoteCard } from './Notes';
 import { PoolSummary } from './House';
+import { ExpiryBadge } from './Inventory';
 
 function greeting(): string {
 	const h = new Date().getHours();
@@ -88,6 +89,22 @@ export default function Home() {
 				</div>
 				<ChevronRight size={18} className="opacity-50" />
 			</Link>
+
+			{(d.expiring.length > 0 || d.low_stock.length > 0) && (
+				<Link to="/inventory" className="rounded-box bg-base-100 border border-warning/50 p-3 hover:border-warning transition flex flex-col gap-1.5">
+					<div className="font-medium flex items-center gap-2">📦 Inventaire</div>
+					{d.expiring.map((i) => (
+						<div key={i.id} className="text-sm flex items-center gap-2">
+							<ExpiryBadge date={i.expires_on} /> {i.name}
+						</div>
+					))}
+					{d.low_stock.map((i) => (
+						<div key={i.id} className="text-sm flex items-center gap-2">
+							<span className="badge badge-sm badge-warning">Il en reste peu</span> {i.name}
+						</div>
+					))}
+				</Link>
+			)}
 
 			{d.cars.length > 0 && (
 				<Section title="Voitures" to="/cars">

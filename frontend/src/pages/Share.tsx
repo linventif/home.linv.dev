@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, ClipboardPaste, Copy, Download, FileText, Pin, PinOff, Send, Trash2, X } from 'lucide-react';
 import { del, errorMessage, get, patch, post } from '../lib/api';
@@ -123,7 +124,14 @@ export default function Share() {
 
 	return (
 		<>
-			<PageHeader title="Partage" subtitle="Textes, liens et photos à se passer rapidement" />
+			<PageHeader title="Partage rapide" subtitle="Photos et textes à se passer — effacés après 30 jours, sauf s'ils sont épinglés" />
+			<p className="text-sm text-base-content/60 -mt-2 mb-3">
+				Pour un mot de passe, un code ou un lien à garder, utilise plutôt le{' '}
+				<Link to="/vault" className="link link-primary">
+					Coffre
+				</Link>
+				.
+			</p>
 
 			<form
 				className="card bg-base-100 border border-base-300 mb-4"

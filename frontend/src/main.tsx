@@ -21,9 +21,10 @@ const queryClient = new QueryClient({
 // Session expirée pendant l'utilisation : on renvoie vers l'écran de connexion.
 queryClient.getQueryCache().subscribe((ev) => {
 	const err = ev.query.state.error;
-	if (ev.type === 'updated' && err instanceof ApiError && err.status === 401 && ev.query.queryKey[0] !== 'me') {
-		queryClient.setQueryData(['me'], null);
-	}
+	if (ev.type !== 'updated' || !(err instanceof ApiError) || ev.query.queryKey[0] === 'me') return;
+	if (err.status === 401) queryClient.setQueryData(['me'], null);
+	// Appli verrouillée / passkey exigée : /auth/me renvoie l'état et l'écran correspondant s'affiche.
+	if (err.code === 'locked' || err.code === 'passkey_required') queryClient.invalidateQueries({ queryKey: ['me'] });
 });
 
 createRoot(document.getElementById('root')!).render(

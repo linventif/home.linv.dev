@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { useMe } from './lib/hooks';
 import { ErrorBox, Loading } from './components/ui';
 import Layout from './components/Layout';
+import { LockScreen, PasskeyRequired } from './components/SecurityGates';
 import Login from './pages/Login';
 import Home from './pages/Home';
 import Cars from './pages/Cars';
@@ -15,6 +16,8 @@ import House from './pages/House';
 import Profile from './pages/Profile';
 import Shopping from './pages/Shopping';
 import Share from './pages/Share';
+import Inventory from './pages/Inventory';
+import Vault from './pages/Vault';
 
 // L'admin (surtout utilisé sur PC) est chargé à part pour alléger l'appli mobile.
 const Admin = lazy(() => import('./pages/admin/Admin'));
@@ -29,20 +32,27 @@ export default function App() {
 			</div>
 		);
 	if (!me.data) return <Login />;
+	if (me.data.locked) return <LockScreen me={me.data} />;
+	if (me.data.must_add_passkey) return <PasskeyRequired me={me.data} />;
+	const features = me.data.features;
+	// Section non ouverte au groupe de l'utilisateur (entourage) : retour à l'accueil.
+	const can = (feature: string, el: React.ReactElement) => (features.includes(feature) ? el : <Navigate to="/" replace />);
 
 	return (
 		<Routes>
 			<Route element={<Layout me={me.data} />}>
 				<Route index element={<Home />} />
-				<Route path="cars" element={<Cars />} />
-				<Route path="cars/:id" element={<CarDetail />} />
-				<Route path="agenda" element={<Agenda />} />
-				<Route path="notes" element={<Notes />} />
-				<Route path="issues" element={<Issues />} />
-				<Route path="issues/:id" element={<IssueDetail />} />
-				<Route path="shopping" element={<Shopping />} />
-				<Route path="share" element={<Share />} />
-				<Route path="house" element={<House />} />
+				<Route path="cars" element={can('cars', <Cars />)} />
+				<Route path="cars/:id" element={can('cars', <CarDetail />)} />
+				<Route path="agenda" element={can('agenda', <Agenda />)} />
+				<Route path="notes" element={can('notes', <Notes />)} />
+				<Route path="issues" element={can('issues', <Issues />)} />
+				<Route path="issues/:id" element={can('issues', <IssueDetail />)} />
+				<Route path="shopping" element={can('shopping', <Shopping />)} />
+				<Route path="share" element={can('share', <Share />)} />
+				<Route path="inventory" element={can('inventory', <Inventory />)} />
+				<Route path="vault" element={can('vault', <Vault />)} />
+				<Route path="house" element={can('house', <House />)} />
 				<Route path="profile" element={<Profile />} />
 				<Route
 					path="admin/*"

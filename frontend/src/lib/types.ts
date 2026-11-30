@@ -10,6 +10,14 @@ export interface Me {
 	has_password: boolean;
 	passkeys: number;
 	calendar_token: string;
+	group: 'family' | 'extended';
+	relation: string | null;
+	/** Sections accessibles : cars, agenda, shopping, inventory, notes, issues, share, vault, house. */
+	features: string[];
+	locked: boolean;
+	must_add_passkey: boolean;
+	lock_minutes: number | null;
+	require_passkey: boolean;
 }
 
 export interface Member {
@@ -17,6 +25,8 @@ export interface Member {
 	name: string;
 	color: string;
 	role: Role;
+	group: 'family' | 'extended';
+	relation: string | null;
 }
 
 export interface Car {
@@ -168,6 +178,8 @@ export interface Dashboard {
 	open_issues: Issue[];
 	pinned_notes: Note[];
 	shopping: string[];
+	expiring: InventoryItem[];
+	low_stock: InventoryItem[];
 	activity: Activity[];
 }
 
@@ -254,4 +266,33 @@ export interface DeviceCommand {
 	created_at: string;
 	delivered_at: string | null;
 	completed_at: string | null;
+}
+
+export interface InventoryItem {
+	id: string;
+	name: string;
+	quantity: number;
+	unit: string | null;
+	location: string;
+	category: string;
+	expires_on: string | null;
+	min_quantity: number | null;
+	note: string | null;
+	updated_by_name: string | null;
+	updated_at: string;
+}
+
+export interface VaultEntry {
+	id: string;
+	kind: 'link' | 'password' | 'code' | 'wifi' | 'note';
+	title: string;
+	url: string | null;
+	username: string | null;
+	has_secret: boolean;
+	protected: boolean;
+	audience: 'family' | 'all';
+	notes: string | null;
+	pinned: boolean;
+	updated_by_name: string | null;
+	updated_at: string;
 }

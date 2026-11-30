@@ -6,6 +6,8 @@ import {
 	ClipboardList,
 	Ellipsis,
 	Home,
+	KeyRound,
+	Package,
 	House,
 	LayoutDashboard,
 	NotebookPen,
@@ -19,40 +21,48 @@ import type { Me } from '../lib/types';
 import { Avatar, Modal } from './ui';
 import { PasskeyPrompt } from './PasskeyPrompt';
 
-type Item = { to: string; label: string; icon: LucideIcon; end?: boolean };
+type Item = { to: string; label: string; icon: LucideIcon; end?: boolean; feature?: string };
 
 // Barre du bas (mobile) : les écrans du quotidien, le reste dans « Plus ».
 const DOCK: Item[] = [
 	{ to: '/', label: 'Accueil', icon: Home, end: true },
-	{ to: '/cars', label: 'Voitures', icon: Car },
-	{ to: '/agenda', label: 'Agenda', icon: CalendarDays },
-	{ to: '/shopping', label: 'Courses', icon: ShoppingCart },
-	{ to: '/issues', label: 'Signaler', icon: TriangleAlert },
+	{ to: '/cars', label: 'Voitures', icon: Car, feature: 'cars' },
+	{ to: '/agenda', label: 'Agenda', icon: CalendarDays, feature: 'agenda' },
+	{ to: '/shopping', label: 'Courses', icon: ShoppingCart, feature: 'shopping' },
+	{ to: '/issues', label: 'Signaler', icon: TriangleAlert, feature: 'issues' },
 ];
 
 const MORE: Item[] = [
-	{ to: '/notes', label: 'Notes', icon: NotebookPen },
-	{ to: '/share', label: 'Partage', icon: ClipboardList },
-	{ to: '/house', label: 'Maison connectée', icon: Waves },
+	{ to: '/inventory', label: 'Inventaire', icon: Package, feature: 'inventory' },
+	{ to: '/notes', label: 'Notes', icon: NotebookPen, feature: 'notes' },
+	{ to: '/vault', label: 'Coffre', icon: KeyRound, feature: 'vault' },
+	{ to: '/share', label: 'Partage rapide', icon: ClipboardList, feature: 'share' },
+	{ to: '/house', label: 'Maison connectée', icon: Waves, feature: 'house' },
 	{ to: '/profile', label: 'Mon profil', icon: User },
 ];
 
 const SIDEBAR: Item[] = [
 	{ to: '/', label: 'Accueil', icon: Home, end: true },
-	{ to: '/cars', label: 'Voitures', icon: Car },
-	{ to: '/agenda', label: 'Agenda', icon: CalendarDays },
-	{ to: '/shopping', label: 'Courses', icon: ShoppingCart },
-	{ to: '/notes', label: 'Notes', icon: NotebookPen },
-	{ to: '/issues', label: 'Signalements', icon: TriangleAlert },
-	{ to: '/share', label: 'Partage', icon: ClipboardList },
-	{ to: '/house', label: 'Maison connectée', icon: Waves },
+	{ to: '/cars', label: 'Voitures', icon: Car, feature: 'cars' },
+	{ to: '/agenda', label: 'Agenda', icon: CalendarDays, feature: 'agenda' },
+	{ to: '/shopping', label: 'Courses', icon: ShoppingCart, feature: 'shopping' },
+	{ to: '/inventory', label: 'Inventaire', icon: Package, feature: 'inventory' },
+	{ to: '/notes', label: 'Notes', icon: NotebookPen, feature: 'notes' },
+	{ to: '/issues', label: 'Signalements', icon: TriangleAlert, feature: 'issues' },
+	{ to: '/vault', label: 'Coffre', icon: KeyRound, feature: 'vault' },
+	{ to: '/share', label: 'Partage rapide', icon: ClipboardList, feature: 'share' },
+	{ to: '/house', label: 'Maison connectée', icon: Waves, feature: 'house' },
 ];
 
 export default function Layout({ me }: { me: Me }) {
 	const { pathname } = useLocation();
-	const [more, setMore] = useState(false);
+	const [moreOpen, setMore] = useState(false);
 	const isAdmin = pathname.startsWith('/admin');
-	const moreItems = me.role === 'admin' ? [...MORE, { to: '/admin', label: 'Admin / debug', icon: LayoutDashboard }] : MORE;
+	const allowed = (i: Item) => !i.feature || me.features.includes(i.feature);
+	const dock = DOCK.filter(allowed);
+	const sidebar = SIDEBAR.filter(allowed);
+	const more = MORE.filter(allowed);
+	const moreItems = me.role === 'admin' ? [...more, { to: '/admin', label: 'Admin / debug', icon: LayoutDashboard }] : more;
 	const moreActive = moreItems.some((i) => pathname.startsWith(i.to));
 
 	return (
@@ -63,7 +73,7 @@ export default function Layout({ me }: { me: Me }) {
 					<House className="text-primary" /> Maison
 				</div>
 				<ul className="menu w-full gap-1 p-0">
-					{SIDEBAR.map((n) => (
+					{sidebar.map((n) => (
 						<li key={n.to}>
 							<NavLink to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'menu-active' : '')}>
 								<n.icon size={18} /> {n.label}
@@ -95,9 +105,11 @@ export default function Layout({ me }: { me: Me }) {
 							<House className="text-primary" size={22} /> Maison
 						</NavLink>
 						<div className="flex items-center gap-1">
-							<NavLink to="/share" className="btn btn-ghost btn-sm btn-circle" aria-label="Partage">
-								<ClipboardList size={20} />
-							</NavLink>
+							{me.features.includes('vault') && (
+								<NavLink to="/vault" className="btn btn-ghost btn-sm btn-circle" aria-label="Coffre">
+									<KeyRound size={20} />
+								</NavLink>
+							)}
 							<NavLink to="/profile" aria-label="Mon profil">
 								<Avatar name={me.name} color={me.color} />
 							</NavLink>
@@ -112,7 +124,7 @@ export default function Layout({ me }: { me: Me }) {
 
 				{/* Barre de navigation du bas (mobile) */}
 				<nav className="dock dock-md lg:hidden bg-base-100 border-t border-base-300 z-30 pb-[env(safe-area-inset-bottom)] h-auto">
-					{DOCK.map((n) => (
+					{dock.map((n) => (
 						<NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `py-2 ${isActive ? 'dock-active text-primary' : ''}`}>
 							<n.icon size={22} />
 							<span className="dock-label">{n.label}</span>
@@ -125,7 +137,7 @@ export default function Layout({ me }: { me: Me }) {
 				</nav>
 			</div>
 
-			<Modal open={more} onClose={() => setMore(false)} title="Plus">
+			<Modal open={moreOpen} onClose={() => setMore(false)} title="Plus">
 				<div className="grid grid-cols-2 gap-2">
 					{moreItems.map((n) => (
 						<NavLink

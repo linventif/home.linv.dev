@@ -1,8 +1,11 @@
 //! Identification des requêtes : cookie de session (application) ou jeton d'API (`Authorization: Bearer`).
 
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::{
+    extract::FromRequestParts,
+    http::{StatusCode, request::Parts},
+};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use sqlx::FromRow;
 
@@ -23,10 +26,17 @@ pub struct CurrentUser {
     pub name: String,
     pub color: String,
     pub role: String,
+    /// `family` ou `extended`.
+    #[sqlx(default, rename = "member_group")]
+    #[serde(rename = "group")]
+    pub group: String,
     /// Hash de la session courante (None pour un jeton d'API).
     #[sqlx(default)]
     #[serde(skip)]
     pub session: Option<String>,
+    #[sqlx(default)]
+    #[serde(skip)]
+    pub active_at: Option<DateTime<Utc>>,
 }
 
 impl CurrentUser {
@@ -35,7 +45,57 @@ impl CurrentUser {
     }
 }
 
-impl FromRequestParts<AppState> for CurrentUser {
+/// État de sécurité de la session (verrou, politique passkey, vérification récente).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct SessionStatus {
+    /// L'appli est verrouillée : déverrouillage par passkey nécessaire.
+    pub locked: bool,
+    /// Politique « passkey obligatoire » active et aucune passkey enregistrée.
+    pub must_add_passkey: bool,
+    pub passkeys: i64,
+    pub lock_minutes: Option<i64>,
+    #[serde(skip)]
+    pub verified_at: Option<DateTime<Utc>>,
+}
+
+impl SessionStatus {
+    /// Vérification forte (passkey, ou mot de passe pour un compte sans passkey) datant de moins de `minutes`.
+    pub fn verified_within(&self, minutes: i64) -> bool {
+        self.verified_at.is_some_and(|t| now() - t < Duration::minutes(minutes))
+    }
+}
+
+/// Utilisateur de la session, sans appliquer le verrou ni la politique passkey : réservé aux routes qui
+/// doivent rester accessibles dans ces états (profil courant, déconnexion, déverrouillage, ajout de passkey).
+pub struct SessionUser {
+    pub user: CurrentUser,
+    pub status: SessionStatus,
+}
+
+#[derive(FromRow)]
+struct SessionRow {
+    id: String,
+    username: String,
+    email: Option<String>,
+    name: String,
+    color: String,
+    role: String,
+    member_group: String,
+    last_seen_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+    active_at: Option<DateTime<Utc>>,
+    verified_at: Option<DateTime<Utc>>,
+    lock_minutes: Option<i64>,
+    passkeys: i64,
+    require_passkey: Option<String>,
+}
+
+pub async fn require_passkey_policy(state: &AppState) -> AppResult<bool> {
+    let v: Option<(String,)> = sqlx::query_as("SELECT value FROM settings WHERE key = 'require_passkey'").fetch_optional(&state.db).await?;
+    Ok(v.is_some_and(|(v,)| v == "true"))
+}
+
+impl FromRequestParts<AppState> for SessionUser {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> AppResult<Self> {
@@ -45,7 +105,9 @@ impl FromRequestParts<AppState> for CurrentUser {
             .and_then(|h| h.to_str().ok())
             .and_then(|h| h.strip_prefix("Bearer "))
         {
-            return from_api_token(state, token.trim()).await;
+            // Jeton d'API : pas de verrou ni de vérification forte (il ne peut pas lire les secrets du coffre).
+            let user = from_api_token(state, token.trim()).await?;
+            return Ok(SessionUser { user, status: SessionStatus::default() });
         }
 
         let jar = CookieJar::from_headers(&parts.headers);
@@ -55,8 +117,10 @@ impl FromRequestParts<AppState> for CurrentUser {
             .ok_or_else(|| AppError::unauthorized("Non connecté"))?;
         let hash = sha256_hex(&token);
 
-        let row: Option<(String, String, Option<String>, String, String, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-            "SELECT u.id, u.username, u.email, u.name, u.color, u.role, s.last_seen_at
+        let row: Option<SessionRow> = sqlx::query_as(
+            "SELECT u.id, u.username, u.email, u.name, u.color, u.role, u.member_group, s.last_seen_at, s.created_at, s.active_at, s.verified_at,
+               u.lock_minutes, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
+               (SELECT value FROM settings WHERE key = 'require_passkey') AS require_passkey
              FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0",
         )
@@ -64,10 +128,10 @@ impl FromRequestParts<AppState> for CurrentUser {
         .bind(now())
         .fetch_optional(&state.db)
         .await?;
-        let (id, username, email, name, color, role, last_seen) = row.ok_or_else(|| AppError::unauthorized("Session expirée"))?;
+        let r = row.ok_or_else(|| AppError::unauthorized("Session expirée"))?;
 
         // Session glissante : prolongée au plus une fois par heure pour limiter les écritures.
-        if now() - last_seen > Duration::hours(1) {
+        if now() - r.last_seen_at > Duration::hours(1) {
             let expires = now() + Duration::days(state.config.session_days);
             sqlx::query("UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?")
                 .bind(now())
@@ -77,7 +141,57 @@ impl FromRequestParts<AppState> for CurrentUser {
                 .await?;
         }
 
-        Ok(CurrentUser { id, username, email, name, color, role, session: Some(hash) })
+        // Verrou : seulement si l'utilisateur l'a activé et a une passkey pour déverrouiller.
+        let reference = [Some(r.created_at), r.active_at, r.verified_at].into_iter().flatten().max().unwrap_or(r.created_at);
+        let locked = r.passkeys > 0 && r.lock_minutes.is_some_and(|m| now() - reference > Duration::minutes(m.max(1)));
+        let status = SessionStatus {
+            locked,
+            must_add_passkey: r.require_passkey.as_deref() == Some("true") && r.passkeys == 0,
+            passkeys: r.passkeys,
+            lock_minutes: r.lock_minutes,
+            verified_at: r.verified_at,
+        };
+        let user = CurrentUser {
+            id: r.id,
+            username: r.username,
+            email: r.email,
+            name: r.name,
+            color: r.color,
+            role: r.role,
+            group: r.member_group,
+            session: Some(hash),
+            active_at: r.active_at,
+        };
+        Ok(SessionUser { user, status })
+    }
+}
+
+impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> AppResult<Self> {
+        let SessionUser { user, status } = SessionUser::from_request_parts(parts, state).await?;
+        if status.must_add_passkey {
+            return Err(AppError::forbidden("Ajoute une passkey pour continuer").with_code("passkey_required"));
+        }
+        if status.locked {
+            return Err(AppError::new(StatusCode::LOCKED, "Appli verrouillée").with_code("locked"));
+        }
+        // Entourage (groupe étendu) : seulement les sections autorisées.
+        if user.group == "extended" {
+            if let Some(feature) = crate::perms::feature_for_path(parts.uri.path()) {
+                if !crate::perms::extended_features(state).await?.iter().any(|f| f == feature) {
+                    return Err(AppError::forbidden("Cette section est réservée à la famille").with_code("forbidden_section"));
+                }
+            }
+        }
+        // Activité (pour le verrou), écrite au plus toutes les 30 s.
+        if let Some(hash) = &user.session {
+            if user.active_at.is_none_or(|t| now() - t > Duration::seconds(30)) {
+                sqlx::query("UPDATE sessions SET active_at = ? WHERE token_hash = ?").bind(now()).bind(hash).execute(&state.db).await?;
+            }
+        }
+        Ok(user)
     }
 }
 
@@ -87,7 +201,7 @@ async fn from_api_token(state: &AppState, token: &str) -> AppResult<CurrentUser>
     }
     let hash = sha256_hex(token);
     let user: Option<CurrentUser> = sqlx::query_as(
-        "SELECT u.id, u.username, u.email, u.name, u.color, u.role
+        "SELECT u.id, u.username, u.email, u.name, u.color, u.role, u.member_group
          FROM api_tokens t JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = ? AND u.disabled = 0",
     )
@@ -128,9 +242,12 @@ pub async fn create_session(
 ) -> AppResult<CookieJar> {
     let token = random_token();
     let expires = now() + Duration::days(state.config.session_days);
+    // Connexion par passkey = vérification forte. Par mot de passe/e-mail : seulement si le compte n'a pas de passkey.
+    let (passkeys,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM passkeys WHERE user_id = ?").bind(user_id).fetch_one(&state.db).await?;
+    let verified = (method == "passkey" || passkeys == 0).then(now);
     sqlx::query(
-        "INSERT INTO sessions (token_hash, user_id, method, user_agent, created_at, last_seen_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sessions (token_hash, user_id, method, user_agent, created_at, last_seen_at, expires_at, active_at, verified_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(sha256_hex(&token))
     .bind(user_id)
@@ -139,6 +256,8 @@ pub async fn create_session(
     .bind(now())
     .bind(now())
     .bind(expires)
+    .bind(now())
+    .bind(verified)
     .execute(&state.db)
     .await?;
     sqlx::query("UPDATE users SET last_login_at = ? WHERE id = ?")

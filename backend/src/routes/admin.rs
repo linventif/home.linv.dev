@@ -28,6 +28,7 @@ pub fn router() -> Router<AppState> {
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", patch(update_user).delete(delete_user))
         .route("/users/{id}/logout", post(logout_user))
+        .route("/users/{id}/passkeys", delete(reset_passkeys))
         .route("/sessions", get(list_sessions))
         .route("/sessions/{id}", delete(revoke_session))
         .route("/requests", get(requests))
@@ -78,6 +79,7 @@ async fn overview(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Va
             "devices": count(&s, "SELECT COUNT(*) FROM devices").await,
             "shopping": count(&s, "SELECT COUNT(*) FROM shopping_items WHERE cleared = 0 AND checked = 0").await,
             "clips": count(&s, "SELECT COUNT(*) FROM clips").await,
+            "inventory": count(&s, "SELECT COUNT(*) FROM inventory_items").await,
         }
     })))
 }
@@ -86,6 +88,9 @@ async fn overview(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Va
 struct AdminUserRow {
     id: String,
     username: String,
+    #[serde(rename = "group")]
+    member_group: String,
+    relation: Option<String>,
     email: Option<String>,
     name: String,
     color: String,
@@ -101,7 +106,7 @@ struct AdminUserRow {
 async fn list_users(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Vec<AdminUserRow>>> {
     Ok(Json(
         sqlx::query_as(
-            "SELECT u.id, u.username, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
+            "SELECT u.id, u.username, u.member_group, u.relation, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
                (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
                (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id AND x.expires_at > ?) AS sessions,
                u.created_at, u.last_login_at
@@ -116,6 +121,10 @@ async fn list_users(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<
 #[derive(Deserialize)]
 struct UserInput {
     username: Option<String>,
+    /// `family` ou `extended`.
+    group: Option<String>,
+    /// Lien de parenté libre (père, fille, petit ami…) ; `""` pour l'effacer.
+    relation: Option<String>,
     /// Facultatif ; `""` pour le retirer.
     email: Option<String>,
     name: Option<String>,
@@ -178,11 +187,19 @@ async fn create_user(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b)
     let n = count(&s, "SELECT COUNT(*) FROM users").await.max(0) as usize;
     let color = b.color.unwrap_or_else(|| PALETTE[n % PALETTE.len()].into());
     crate::ensure!(valid_color(&color), "Couleur invalide");
+    let group = b.group.unwrap_or_else(|| "family".into());
+    crate::ensure!(group == "family" || group == "extended", "Groupe inconnu");
     let id = insert_user(
         &s,
         NewUser { username: &username, email: email.as_deref(), name: &name, color: &color, role: &role, password: password.as_deref() },
     )
     .await?;
+    sqlx::query("UPDATE users SET member_group = ?, relation = ? WHERE id = ?")
+        .bind(&group)
+        .bind(opt(b.relation).map(|r| r.chars().take(40).collect::<String>()))
+        .bind(&id)
+        .execute(&s.db)
+        .await?;
     log_activity(&s.db, Some(&a.id), "admin", &format!("a ajouté {name} à la maison"), Some(&id)).await;
     Ok(Json(json!({ "id": id })))
 }
@@ -218,6 +235,15 @@ async fn update_user(
         crate::ensure!(valid_color(&color), "Couleur invalide");
         sqlx::query("UPDATE users SET color = ? WHERE id = ?").bind(color).bind(&id).execute(&s.db).await?;
     }
+    if let Some(group) = b.group {
+        crate::ensure!(group == "family" || group == "extended", "Groupe inconnu");
+        crate::ensure!(!(id == a.id && group == "extended"), "Tu ne peux pas te placer toi-même dans l'entourage");
+        sqlx::query("UPDATE users SET member_group = ? WHERE id = ?").bind(group).bind(&id).execute(&s.db).await?;
+    }
+    if let Some(rel) = b.relation {
+        let rel = opt(Some(rel)).map(|r| r.chars().take(40).collect::<String>());
+        sqlx::query("UPDATE users SET relation = ? WHERE id = ?").bind(rel).bind(&id).execute(&s.db).await?;
+    }
     if let Some(role) = b.role {
         crate::ensure!(role == "admin" || role == "member", "Rôle inconnu");
         sqlx::query("UPDATE users SET role = ? WHERE id = ?").bind(role).bind(&id).execute(&s.db).await?;
@@ -243,6 +269,18 @@ async fn delete_user(State(s): State<AppState>, AdminUser(a): AdminUser, Path(id
         return Err(AppError::not_found("Membre introuvable"));
     }
     log_activity(&s.db, Some(&a.id), "admin", "a supprimé un membre", None).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Téléphone perdu/changé : supprime les passkeys du membre (et ses sessions) ; il se reconnecte avec
+/// un mot de passe (à redéfinir si besoin) puis crée une nouvelle passkey.
+async fn reset_passkeys(State(s): State<AppState>, AdminUser(a): AdminUser, Path(id): Path<String>) -> AppResult<StatusCode> {
+    let r = sqlx::query("DELETE FROM passkeys WHERE user_id = ?").bind(&id).execute(&s.db).await?;
+    sqlx::query("UPDATE users SET lock_minutes = NULL WHERE id = ?").bind(&id).execute(&s.db).await?;
+    if id != a.id {
+        sqlx::query("DELETE FROM sessions WHERE user_id = ?").bind(&id).execute(&s.db).await?;
+    }
+    log_activity(&s.db, Some(&a.id), "admin", &format!("a réinitialisé {} passkey(s) d'un membre", r.rows_affected()), Some(&id)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -305,15 +343,42 @@ async fn get_settings(State(s): State<AppState>, _a: AdminUser) -> AppResult<Jso
     for (k, v) in rows {
         map.insert(k, Value::String(v));
     }
-    Ok(Json(json!({ "settings": map, "env": { "iot_api_url": s.config.iot_api_url.as_ref().map(|u| u.to_string()) } })))
+    Ok(Json(json!({
+        "settings": map,
+        "extended_features": crate::perms::extended_features(&s).await?,
+        "features": crate::perms::FEATURES,
+        "env": { "iot_api_url": s.config.iot_api_url.as_ref().map(|u| u.to_string()) }
+    })))
 }
 
 #[derive(Deserialize)]
 struct SettingsInput {
     iot_api_url: Option<String>,
+    require_passkey: Option<bool>,
+    /// Sections ouvertes au groupe étendu.
+    extended_features: Option<Vec<String>>,
 }
 
-async fn put_settings(State(s): State<AppState>, _a: AdminUser, Json(b): Json<SettingsInput>) -> AppResult<StatusCode> {
+async fn put_settings(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b): Json<SettingsInput>) -> AppResult<StatusCode> {
+    if let Some(list) = b.extended_features {
+        let clean: Vec<&str> = crate::perms::FEATURES.iter().copied().filter(|f| list.iter().any(|x| x == f)).collect();
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('extended_features', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .bind(serde_json::to_string(&clean).map_err(AppError::internal)?)
+            .execute(&s.db)
+            .await?;
+    }
+    if let Some(on) = b.require_passkey {
+        if on {
+            // Ne pas s'enfermer dehors : l'admin qui active la règle doit déjà avoir une passkey.
+            let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM passkeys WHERE user_id = ?").bind(&a.id).fetch_one(&s.db).await?;
+            crate::ensure!(n > 0, "Ajoute d'abord une passkey à ton propre compte");
+        }
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('require_passkey', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .bind(if on { "true" } else { "false" })
+            .execute(&s.db)
+            .await?;
+        log_activity(&s.db, Some(&a.id), "admin", if on { "a rendu la passkey obligatoire" } else { "a rendu la passkey facultative" }, None).await;
+    }
     if let Some(u) = b.iot_api_url {
         let u = u.trim().to_string();
         if !u.is_empty() {

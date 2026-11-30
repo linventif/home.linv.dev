@@ -153,6 +153,8 @@ function Overview() {
 interface AdminUserRow {
 	id: string;
 	username: string;
+	group: 'family' | 'extended';
+	relation: string | null;
 	email: string | null;
 	name: string;
 	color: string;
@@ -175,6 +177,10 @@ function UsersTab() {
 	});
 	const logout = useAction((id: string) => post(`/admin/users/${id}/logout`), { invalidate: [['admin']], success: 'Membre déconnecté partout' });
 	const remove = useAction((id: string) => del(`/admin/users/${id}`), { invalidate: [['admin'], ['users']], success: 'Membre supprimé' });
+	const resetPasskeys = useAction((id: string) => del(`/admin/users/${id}/passkeys`), {
+		invalidate: [['admin'], ['me']],
+		success: 'Passkeys réinitialisées : le membre se reconnecte avec son mot de passe',
+	});
 
 	if (users.isPending) return <Loading />;
 	if (users.isError) return <ErrorBox error={users.error} />;
@@ -190,7 +196,7 @@ function UsersTab() {
 					<thead>
 						<tr>
 							<th>Membre</th>
-							<th>Rôle</th>
+							<th>Groupe</th>
 							<th>Connexion</th>
 							<th>Dernière connexion</th>
 							<th />
@@ -212,7 +218,11 @@ function UsersTab() {
 									</div>
 								</td>
 								<td>
-									<span className={`badge badge-sm ${u.role === 'admin' ? 'badge-primary' : 'badge-ghost'}`}>{u.role}</span>
+									<span className={`badge badge-sm ${u.group === 'family' ? 'badge-secondary badge-soft' : 'badge-ghost'}`}>
+										{u.group === 'family' ? 'Famille' : 'Étendu'}
+									</span>
+									{u.relation && <span className="text-xs text-base-content/60 ml-1">{u.relation}</span>}
+									{u.role === 'admin' && <span className="badge badge-sm badge-primary ml-1">admin</span>}
 									{u.disabled && <span className="badge badge-sm badge-error ml-1">désactivé</span>}
 								</td>
 								<td className="text-xs">
@@ -231,6 +241,17 @@ function UsersTab() {
 												</button>
 												<button className="btn btn-xs" onClick={() => logout.mutate(u.id)} disabled={u.sessions === 0}>
 													Déconnecter
+												</button>
+												<button
+													className="btn btn-xs"
+													disabled={u.passkeys === 0}
+													title="Téléphone perdu ou changé"
+													onClick={() =>
+														confirm(`Supprimer les passkeys de ${u.name} ? Il/elle devra se reconnecter avec son mot de passe (redéfinis-le si besoin) puis en créer une nouvelle.`) &&
+														resetPasskeys.mutate(u.id)
+													}
+												>
+													Réinit. passkeys
 												</button>
 												<button
 													className="btn btn-xs btn-error btn-soft"
@@ -259,13 +280,15 @@ function UsersTab() {
 function UserModal({ user, onClose }: { user: AdminUserRow | null; onClose: () => void }) {
 	const [name, setName] = useState(user?.name ?? '');
 	const [username, setUsername] = useState(user?.username ?? '');
+	const [group, setGroup] = useState<'family' | 'extended'>(user?.group ?? 'family');
+	const [relation, setRelation] = useState(user?.relation ?? '');
 	const [email, setEmail] = useState(user?.email ?? '');
 	const [role, setRole] = useState(user?.role ?? 'member');
 	const [color, setColor] = useState(user?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)]!);
 	const [password, setPassword] = useState('');
 	const save = useAction(
 		() => {
-			const body: Record<string, unknown> = { name, username, email, role, color };
+			const body: Record<string, unknown> = { name, username, email, role, color, group, relation };
 			if (password) body.password = password;
 			return user ? patch(`/admin/users/${user.id}`, body) : post('/admin/users', body);
 		},
@@ -298,6 +321,17 @@ function UserModal({ user, onClose }: { user: AdminUserRow | null; onClose: () =
 				<Field label="E-mail (facultatif)">
 					<input type="email" className="input w-full" value={email} onChange={(e) => setEmail(e.target.value)} />
 				</Field>
+				<div className="grid grid-cols-2 gap-3">
+					<Field label="Groupe">
+						<select className="select w-full" value={group} onChange={(e) => setGroup(e.target.value as 'family' | 'extended')}>
+							<option value="family">Famille (accès complet)</option>
+							<option value="extended">Étendu (entourage)</option>
+						</select>
+					</Field>
+					<Field label="Lien (facultatif)">
+						<input className="input w-full" value={relation} onChange={(e) => setRelation(e.target.value)} placeholder="père, fille, petit ami…" />
+					</Field>
+				</div>
 				<Field label="Rôle">
 					<select className="select w-full" value={role} onChange={(e) => setRole(e.target.value as 'admin' | 'member')}>
 						<option value="member">Membre</option>
@@ -500,38 +534,99 @@ function ActivityTab() {
 	);
 }
 
+const FEATURE_LABELS: Record<string, string> = {
+	cars: '🚗 Voitures',
+	agenda: '📅 Agenda',
+	shopping: '🛒 Courses',
+	inventory: '📦 Inventaire',
+	notes: '📝 Notes',
+	issues: '⚠️ Signalements',
+	share: '📋 Partage rapide',
+	vault: '🗝️ Coffre (seulement les éléments marqués « étendu »)',
+	house: '🏊 Maison connectée',
+};
+
 function SettingsTab() {
+	const me = useMe().data!;
 	const q = useQuery({
 		queryKey: ['admin', 'settings'],
-		queryFn: () => get<{ settings: Record<string, string>; env: { iot_api_url: string | null } }>('/admin/settings'),
+		queryFn: () =>
+			get<{ settings: Record<string, string>; extended_features: string[]; features: string[]; env: { iot_api_url: string | null } }>(
+				'/admin/settings',
+			),
 	});
 	const [iot, setIot] = useState<string | null>(null);
-	const save = useAction(() => put('/admin/settings', { iot_api_url: iot ?? '' }), {
-		invalidate: [['admin'], ['home']],
+	const save = useAction((body: Record<string, unknown>) => put('/admin/settings', body), {
+		invalidate: [['admin'], ['home'], ['me']],
 		success: 'Réglages enregistrés',
 	});
 	if (q.isPending) return <Loading />;
 	if (q.isError) return <ErrorBox error={q.error} />;
 	const value = iot ?? q.data.settings.iot_api_url ?? '';
+	const requirePasskey = q.data.settings.require_passkey === 'true';
+	const ext = q.data.extended_features;
+	const toggleFeature = (f: string) => save.mutate({ extended_features: ext.includes(f) ? ext.filter((x) => x !== f) : [...ext, f] });
+
 	return (
-		<form
-			className="card bg-base-100 border border-base-300 max-w-xl"
-			onSubmit={(e) => {
-				e.preventDefault();
-				save.mutate();
-			}}
-		>
-			<div className="card-body p-4">
-				<Field
-					label="URL de l'API IoT (piscine, capteurs)"
-					hint={`Vide = valeur de la variable IOT_API_URL (${q.data.env.iot_api_url ?? 'non définie'}). Projet : modules/iot.`}
-				>
-					<input className="input w-full font-mono" value={value} onChange={(e) => setIot(e.target.value)} placeholder="https://iot-api.linv.dev/" />
-				</Field>
-				<button className="btn btn-primary self-start mt-2" disabled={save.isPending}>
-					Enregistrer
-				</button>
+		<div className="grid gap-4 lg:grid-cols-2 items-start">
+			<div className="card bg-base-100 border border-base-300">
+				<div className="card-body p-4 gap-3">
+					<h3 className="font-semibold">Sécurité</h3>
+					<label className="label cursor-pointer gap-3 items-start whitespace-normal">
+						<input
+							type="checkbox"
+							className="toggle toggle-primary mt-0.5"
+							checked={requirePasskey}
+							disabled={save.isPending || (!requirePasskey && me.passkeys === 0)}
+							onChange={(e) => save.mutate({ require_passkey: e.target.checked })}
+						/>
+						<span className="text-base-content">
+							<b>Passkey obligatoire</b>
+							<span className="block text-sm text-base-content/60">
+								Chaque membre doit créer une passkey (empreinte) à sa prochaine connexion ; ensuite son mot de passe ne suffit plus. Téléphone
+								perdu : « Réinit. passkeys » dans Membres.
+								{me.passkeys === 0 && ' Ajoute d’abord une passkey à ton propre compte.'}
+							</span>
+						</span>
+					</label>
+					<p className="text-xs text-base-content/60">
+						Secours si tu perds toutes tes passkeys : <code>ssh -p 2222 root@127.0.0.1 pct exec 116 -- docker exec home-app-1 home-hub reset-passkeys gregoire</code>
+					</p>
+				</div>
 			</div>
-		</form>
+
+			<div className="card bg-base-100 border border-base-300">
+				<div className="card-body p-4 gap-2">
+					<h3 className="font-semibold">Accès du groupe étendu (entourage)</h3>
+					<p className="text-sm text-base-content/60">La famille a accès à tout. Coche ce que l'entourage peut voir et utiliser :</p>
+					{q.data.features.map((f) => (
+						<label key={f} className="label cursor-pointer gap-3">
+							<input type="checkbox" className="checkbox checkbox-sm" checked={ext.includes(f)} disabled={save.isPending} onChange={() => toggleFeature(f)} />
+							<span className="text-base-content">{FEATURE_LABELS[f] ?? f}</span>
+						</label>
+					))}
+				</div>
+			</div>
+
+			<form
+				className="card bg-base-100 border border-base-300"
+				onSubmit={(e) => {
+					e.preventDefault();
+					save.mutate({ iot_api_url: iot ?? '' });
+				}}
+			>
+				<div className="card-body p-4">
+					<Field
+						label="URL de l'API IoT (piscine, capteurs)"
+						hint={`Vide = valeur de la variable IOT_API_URL (${q.data.env.iot_api_url ?? 'non définie'}). Projet : modules/iot.`}
+					>
+						<input className="input w-full font-mono" value={value} onChange={(e) => setIot(e.target.value)} placeholder="https://iot-api.linv.dev/" />
+					</Field>
+					<button className="btn btn-primary self-start mt-2" disabled={save.isPending}>
+						Enregistrer
+					</button>
+				</div>
+			</form>
+		</div>
 	);
 }

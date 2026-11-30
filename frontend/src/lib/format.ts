@@ -133,3 +133,27 @@ export const COMMAND_STATUS: Record<string, { label: string; badge: string }> = 
 	failed: { label: 'Échec', badge: 'badge-error' },
 	expired: { label: 'Expirée', badge: 'badge-ghost' },
 };
+
+export const LOCATIONS: Record<string, { label: string; emoji: string }> = {
+	fridge: { label: 'Frigo', emoji: '🧊' },
+	freezer: { label: 'Congélateur', emoji: '❄️' },
+	pantry: { label: 'Placard', emoji: '🗄️' },
+	cellar: { label: 'Cave / cellier', emoji: '🍷' },
+	bathroom: { label: 'Salle de bain', emoji: '🛁' },
+	cleaning: { label: 'Produits ménagers', emoji: '🧽' },
+	garage: { label: 'Garage', emoji: '🔧' },
+	other: { label: 'Autre', emoji: '📦' },
+};
+
+export function qty(q: number, unit: string | null): string {
+	const n = Number.isInteger(q) ? String(q) : q.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
+	return unit ? `${n} ${unit}` : n;
+}
+
+/** Jours avant péremption (négatif = périmé). */
+export function daysLeft(date: string): number {
+	const d = new Date(`${date}T00:00`);
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+	return Math.round((d.getTime() - today.getTime()) / 86_400_000);
+}

@@ -465,11 +465,14 @@ struct ExportQuery {
 
 async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(q): Query<ExportQuery>) -> AppResult<impl IntoResponse> {
     let token = token.trim_end_matches(".ics");
-    let viewer: CurrentUser = sqlx::query_as("SELECT id, username, email, name, color, role FROM users WHERE calendar_token = ? AND disabled = 0")
+    let viewer: CurrentUser = sqlx::query_as("SELECT id, username, email, name, color, role, member_group FROM users WHERE calendar_token = ? AND disabled = 0")
         .bind(token)
         .fetch_optional(&s.db)
         .await?
         .ok_or_else(|| AppError::not_found("Calendrier introuvable"))?;
+    if viewer.group == "extended" && !crate::perms::extended_features(&s).await?.iter().any(|f| f == "agenda") {
+        return Err(AppError::not_found("Calendrier introuvable"));
+    }
     let mine = q.scope.as_deref() == Some("mine");
     let from = now() - Duration::days(60);
     let to = now() + Duration::days(365);

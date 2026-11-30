@@ -41,6 +41,13 @@ export function useAction<TVars = void, TResult = unknown>(
 			if (msg) toast(msg);
 			opts.onSuccess?.(r);
 		},
-		onError: (e) => toast(errorMessage(e), 'error'),
+		onError: (e) => {
+			// Verrou / passkey exigée : l'écran dédié prend le relais, pas besoin de toast.
+			if (e instanceof ApiError && (e.code === 'locked' || e.code === 'passkey_required')) {
+				qc.invalidateQueries({ queryKey: ['me'] });
+				return;
+			}
+			toast(errorMessage(e), 'error');
+		},
 	});
 }

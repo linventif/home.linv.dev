@@ -17,8 +17,14 @@ bord admin / debug pour PC.
 - **Maison connectée** : capteurs de la piscine via l'API du sous-module [`modules/iot`](modules/iot)
   (firmware ESP32 dans [`modules/auto-pool-pump`](modules/auto-pool-pump)), et appareils enregistrés dans
   l'admin (clé par appareil, état publié, actions déclenchées depuis l'appli).
+- **Inventaire** : ce qu'on a déjà (frigo, congélateur, placards…), dates de péremption, stock bas,
+  ajout aux courses en un tap, rangement automatique à la fin des courses.
+- **Coffre** : liens utiles, codes, wifi, mots de passe communs ; secrets chiffrés, éléments « forts »
+  lisibles seulement après empreinte.
 - **Connexion** : identifiant + mot de passe, passkey (empreinte / code du téléphone) ; code par e-mail en
   option si un SMTP est configuré. Les comptes sont créés par l'admin (Admin → Membres).
+- **Groupes** : *famille* (accès à tout) et *étendu* (entourage : seulement les sections cochées dans
+  Admin → Réglages, et les éléments du coffre partagés avec lui).
 - **API** REST + jetons d'API personnels (`Authorization: Bearer hub_…`) pour la domotique et les scripts.
 
 ## Architecture
@@ -71,6 +77,8 @@ d'API).
 | Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
 | Notes          | `GET/POST /notes`, `PATCH/DELETE /notes/{id}`                                                                       |
 | Signalements   | `GET/POST /issues`, `PATCH/DELETE /issues/{id}`, `POST /issues/{id}/comments`                                       |
+| Inventaire     | `GET/POST /inventory`, `PATCH/DELETE /inventory/{id}` (`adjust` : ±n), `POST /inventory/{id}/to-shopping` |
+| Coffre         | `GET/POST /vault`, `PATCH/DELETE /vault/{id}`, `GET /vault/{id}/secret` (vérification récente) ; `POST /auth/verify/start` + `/finish` |
 | Courses        | `GET/POST /shopping`, `PATCH/DELETE /shopping/{id}`, `POST /shopping/clear`, `GET /shopping/suggestions`            |
 | Partage        | `GET/POST /clips` (texte), `POST /clips/upload` (multipart `file` + `text`), `GET /clips/{id}/file`, `PATCH/DELETE /clips/{id}` |
 | Appareils      | `GET /devices`, `POST /devices/{id}/actions/{key}`, `GET /devices/{id}/commands`, `GET /devices/{id}/history` ; admin : `/admin/devices` |
@@ -98,6 +106,30 @@ POST /api/device/commands/{id}/ack   {"ok": true, "result": "pompe allumée"}
 
 Sans nouvelles depuis 3 minutes, l'appareil apparaît hors ligne ; une action non récupérée en 10 minutes
 expire. L'historique d'état est gardé 30 jours.
+
+## Sécurité
+
+| Mesure | Détail |
+| --- | --- |
+| Accès réseau | Seulement via le tunnel Cloudflare ; le serveur n'écoute que sur 127.0.0.1 dans le CT |
+| Sessions | Cookie `HttpOnly`, `Secure`, `SameSite=Lax` ; jeton haché en base ; révocables (Profil, Admin) |
+| Mots de passe | Argon2id ; blocage 15 min après 8 échecs |
+| Passkeys | WebAuthn avec vérification de l'utilisateur (empreinte, visage ou code du téléphone) |
+| Passkey obligatoire | Admin → Réglages : chaque membre doit en créer une ; ensuite le mot de passe seul est refusé |
+| Verrou de l'appli | Profil : empreinte redemandée après 1 min à 4 h d'inactivité (appliqué par le serveur) |
+| Coffre | Secrets chiffrés (XChaCha20-Poly1305, clé `VAULT_KEY` ou `/data/vault.key`) ; éléments « forts » lisibles/modifiables seulement après une vérification de moins de 5 min ; lectures journalisées (Admin → Journal) ; jamais accessibles par jeton d'API |
+| Groupes | Contrôle par section côté serveur (pas seulement masqué dans l'interface) |
+| En-têtes | CSP stricte, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Permissions-Policy` |
+| Partage | Fichiers servis seulement aux membres connectés, non-images en pièce jointe ; effacés après 30 jours sauf épinglés |
+
+Une webapp ne peut pas forcer le verrouillage du téléphone lui-même ; le verrou de l'appli et les éléments
+« forts » utilisent la vérification du téléphone (empreinte, visage ou code, au choix d'Android).
+
+Secours si l'admin perd toutes ses passkeys :
+
+```bash
+ssh -p 2222 root@127.0.0.1 pct exec 116 -- docker exec home-app-1 home-hub reset-passkeys <identifiant>
+```
 
 ## Installer l'appli sur Android
 

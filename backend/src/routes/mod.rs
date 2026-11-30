@@ -7,9 +7,11 @@ pub mod cars;
 pub mod dashboard;
 pub mod devices;
 pub mod home;
+pub mod inventory;
 pub mod issues;
 pub mod notes;
 pub mod shopping;
+pub mod vault;
 
 use axum::{Json, Router, routing::get};
 use serde_json::json;
@@ -28,6 +30,8 @@ pub fn api_router() -> Router<AppState> {
         .merge(calendar::public_router())
         .merge(notes::router())
         .merge(shopping::router())
+        .merge(inventory::router())
+        .merge(vault::router())
         .merge(clips::router())
         .merge(devices::member_router())
         .merge(devices::device_router())

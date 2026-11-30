@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Copy, Download, Fingerprint, KeyRound, LayoutDashboard, LogOut, MonitorSmartphone, Plug, Trash2 } from 'lucide-react';
+import { CalendarDays, Copy, Download, Fingerprint, KeyRound, LayoutDashboard, Lock, LogOut, MonitorSmartphone, Plug, Trash2 } from 'lucide-react';
 import { del, errorMessage, get, patch, post } from '../lib/api';
 import { COLORS, ago } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
@@ -54,7 +54,7 @@ export default function Profile() {
 	const passkeys = useQuery({ queryKey: ['passkeys'], queryFn: () => get<PasskeyInfo[]>('/account/passkeys') });
 	const sessions = useQuery({ queryKey: ['sessions'], queryFn: () => get<SessionInfo[]>('/account/sessions') });
 
-	const saveProfile = useAction((body: { name?: string; color?: string }) => patch('/account', body), {
+	const saveProfile = useAction((body: { name?: string; color?: string; lock_minutes?: number }) => patch('/account', body), {
 		invalidate: [['me'], ['users']],
 		success: 'Profil mis à jour',
 	});
@@ -89,7 +89,11 @@ export default function Profile() {
 								@{me.username}
 								{me.email && ` · ${me.email}`}
 							</div>
-							{me.role === 'admin' && <span className="badge badge-primary badge-sm mt-1">Admin</span>}
+							<div className="flex gap-1 mt-1">
+								{me.role === 'admin' && <span className="badge badge-primary badge-sm">Admin</span>}
+								<span className="badge badge-ghost badge-sm">{me.group === 'family' ? 'Famille' : 'Entourage'}</span>
+								{me.relation && <span className="badge badge-ghost badge-sm">{me.relation}</span>}
+							</div>
 						</div>
 					</div>
 					<form
@@ -166,6 +170,30 @@ export default function Profile() {
 					<p className="text-xs text-base-content/60">
 						Une passkey permet de te connecter avec l'empreinte ou le code de ton téléphone, sans rien taper.
 					</p>
+					<div className="divider my-0" />
+					<div className="flex items-center justify-between gap-3">
+						<div>
+							<div className="font-medium flex items-center gap-2">
+								<Lock size={16} /> Verrouiller l'appli
+							</div>
+							<div className="text-xs text-base-content/60">
+								{me.passkeys > 0 ? 'Empreinte demandée après une période sans utiliser l’appli.' : 'Ajoute une passkey pour activer le verrou.'}
+							</div>
+						</div>
+						<select
+							className="select select-sm w-auto"
+							value={me.lock_minutes ?? 0}
+							disabled={me.passkeys === 0}
+							onChange={(e) => saveProfile.mutate({ lock_minutes: Number(e.target.value) })}
+						>
+							<option value={0}>Jamais</option>
+							<option value={1}>Après 1 min</option>
+							<option value={5}>Après 5 min</option>
+							<option value={15}>Après 15 min</option>
+							<option value={60}>Après 1 h</option>
+							<option value={240}>Après 4 h</option>
+						</select>
+					</div>
 				</div>
 			</section>
 

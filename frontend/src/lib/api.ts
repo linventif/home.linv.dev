@@ -1,8 +1,11 @@
 export class ApiError extends Error {
 	status: number;
-	constructor(status: number, message: string) {
+	/** Code machine éventuel : `locked`, `verify_required`, `passkey_required`, `passkey_only`… */
+	code: string | null;
+	constructor(status: number, message: string, code: string | null = null) {
 		super(message);
 		this.status = status;
+		this.code = code;
 	}
 }
 
@@ -29,7 +32,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
 		const msg =
 			(data as { error?: string } | undefined)?.error ??
 			(res.status >= 500 ? 'Le serveur ne répond pas correctement' : `Erreur ${res.status}`);
-		throw new ApiError(res.status, msg);
+		throw new ApiError(res.status, msg, (data as { code?: string | null } | undefined)?.code ?? null);
 	}
 	return data as T;
 }

@@ -116,27 +116,39 @@ struct Added {
 
 async fn add(State(s): State<AppState>, u: CurrentUser, Json(b): Json<ItemInput>) -> AppResult<Json<Added>> {
     let name = required(b.name.as_deref().unwrap_or(""), "article", 80)?;
-    let quantity = opt(b.quantity).map(|q| q.chars().take(30).collect::<String>());
+    let (item, duplicate) = add_item(&s, &u.id, &name, opt(b.quantity), b.category, opt(b.note)).await?;
+    Ok(Json(Added { item, duplicate }))
+}
 
+/// Ajoute un article à la liste (ou met à jour la quantité s'il y est déjà). Renvoie (article, déjà_présent).
+pub async fn add_item(
+    s: &AppState,
+    user_id: &str,
+    name: &str,
+    quantity: Option<String>,
+    category: Option<String>,
+    note: Option<String>,
+) -> AppResult<(Item, bool)> {
+    let quantity = quantity.map(|q| q.chars().take(30).collect::<String>());
     let existing: Option<(String,)> =
         sqlx::query_as("SELECT id FROM shopping_items WHERE cleared = 0 AND checked = 0 AND name = ? COLLATE NOCASE")
-            .bind(&name)
+            .bind(name)
             .fetch_optional(&s.db)
             .await?;
     if let Some((id,)) = existing {
         if quantity.is_some() {
             sqlx::query("UPDATE shopping_items SET quantity = ? WHERE id = ?").bind(&quantity).bind(&id).execute(&s.db).await?;
         }
-        return Ok(Json(Added { item: fetch(&s, &id).await?, duplicate: true }));
+        return Ok((fetch(s, &id).await?, true));
     }
 
     // Sans rayon précisé : celui utilisé la dernière fois pour cet article.
-    let category = match b.category {
+    let category = match category {
         Some(c) => c,
         None => sqlx::query_as::<_, (String,)>(
             "SELECT category FROM shopping_items WHERE name = ? COLLATE NOCASE ORDER BY created_at DESC LIMIT 1",
         )
-        .bind(&name)
+        .bind(name)
         .fetch_optional(&s.db)
         .await?
         .map(|(c,)| c)
@@ -149,15 +161,15 @@ async fn add(State(s): State<AppState>, u: CurrentUser, Json(b): Json<ItemInput>
         "INSERT INTO shopping_items (id, name, quantity, category, note, added_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
-    .bind(&name)
+    .bind(name)
     .bind(&quantity)
     .bind(&category)
-    .bind(opt(b.note))
-    .bind(&u.id)
+    .bind(note)
+    .bind(user_id)
     .bind(now())
     .execute(&s.db)
     .await?;
-    Ok(Json(Added { item: fetch(&s, &id).await?, duplicate: false }))
+    Ok((fetch(s, &id).await?, false))
 }
 
 async fn update(
@@ -204,13 +216,33 @@ async fn remove(State(s): State<AppState>, _u: CurrentUser, Path(id): Path<Strin
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Fin des courses : les articles cochés quittent la liste (gardés pour l'historique).
-async fn clear(State(s): State<AppState>, u: CurrentUser) -> AppResult<Json<serde_json::Value>> {
+#[derive(Deserialize, Default)]
+struct ClearInput {
+    /// Ajouter les articles achetés à l'inventaire.
+    #[serde(default)]
+    to_inventory: bool,
+}
+
+/// Fin des courses : les articles cochés quittent la liste (gardés pour l'historique),
+/// et peuvent être rangés dans l'inventaire.
+async fn clear(State(s): State<AppState>, u: CurrentUser, body: Option<Json<ClearInput>>) -> AppResult<Json<serde_json::Value>> {
+    let input = body.map(|Json(b)| b).unwrap_or_default();
+    let bought: Vec<(String, Option<String>, String)> =
+        sqlx::query_as("SELECT name, quantity, category FROM shopping_items WHERE cleared = 0 AND checked = 1")
+            .fetch_all(&s.db)
+            .await?;
     let r = sqlx::query("UPDATE shopping_items SET cleared = 1 WHERE cleared = 0 AND checked = 1").execute(&s.db).await?;
     let n = r.rows_affected();
+    let mut stored = 0;
+    if input.to_inventory {
+        for (name, quantity, category) in &bought {
+            crate::routes::inventory::stock_from_shopping(&s, &u.id, name, quantity.as_deref(), category).await?;
+            stored += 1;
+        }
+    }
     if n > 0 {
         let label = if n > 1 { "articles" } else { "article" };
         log_activity(&s.db, Some(&u.id), "shopping", &format!("a fait les courses ({n} {label}) 🛒"), None).await;
     }
-    Ok(Json(serde_json::json!({ "cleared": n })))
+    Ok(Json(serde_json::json!({ "cleared": n, "stored": stored })))
 }

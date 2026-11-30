@@ -225,3 +225,22 @@ async fn remove(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String
     }
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// Le partage est éphémère : éléments non épinglés supprimés après 30 jours (fichiers compris).
+pub async fn cleanup(s: &AppState) {
+    let cutoff = now() - chrono::Duration::days(30);
+    let old: Vec<(String, String)> = match sqlx::query_as("SELECT id, kind FROM clips WHERE pinned = 0 AND created_at < ?")
+        .bind(cutoff)
+        .fetch_all(&s.db)
+        .await
+    {
+        Ok(rows) => rows,
+        Err(e) => return tracing::warn!("nettoyage du partage: {e}"),
+    };
+    for (id, kind) in old {
+        if kind == "file" {
+            let _ = tokio::fs::remove_file(s.config.upload_dir.join(&id)).await;
+        }
+        let _ = sqlx::query("DELETE FROM clips WHERE id = ?").bind(&id).execute(&s.db).await;
+    }
+}

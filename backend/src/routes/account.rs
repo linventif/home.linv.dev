@@ -12,7 +12,7 @@ use sqlx::FromRow;
 use webauthn_rs::prelude::*;
 
 use crate::{
-    auth::{API_TOKEN_PREFIX, CurrentUser},
+    auth::{API_TOKEN_PREFIX, CurrentUser, SessionUser},
     error::{AppError, AppResult},
     routes::auth::hash_password,
     state::{AppState, Challenge},
@@ -38,6 +38,8 @@ pub fn router() -> Router<AppState> {
 struct ProfileUpdate {
     name: Option<String>,
     color: Option<String>,
+    /// Verrou après N minutes d'inactivité ; 0 ou négatif pour le désactiver.
+    lock_minutes: Option<i64>,
 }
 
 async fn update_profile(State(s): State<AppState>, user: CurrentUser, Json(b): Json<ProfileUpdate>) -> AppResult<StatusCode> {
@@ -48,6 +50,14 @@ async fn update_profile(State(s): State<AppState>, user: CurrentUser, Json(b): J
     if let Some(color) = b.color {
         crate::ensure!(valid_color(&color), "Couleur invalide (#rrggbb)");
         sqlx::query("UPDATE users SET color = ? WHERE id = ?").bind(color).bind(&user.id).execute(&s.db).await?;
+    }
+    if let Some(m) = b.lock_minutes {
+        let value = (m > 0).then_some(m.min(24 * 60));
+        if value.is_some() {
+            let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM passkeys WHERE user_id = ?").bind(&user.id).fetch_one(&s.db).await?;
+            crate::ensure!(n > 0, "Ajoute d'abord une passkey : c'est elle qui déverrouille l'appli");
+        }
+        sqlx::query("UPDATE users SET lock_minutes = ? WHERE id = ?").bind(value).bind(&user.id).execute(&s.db).await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -110,9 +120,13 @@ struct RegisterStart {
 
 async fn passkey_register_start(
     State(s): State<AppState>,
-    user: CurrentUser,
+    SessionUser { user, status }: SessionUser,
     Json(b): Json<RegisterStart>,
 ) -> AppResult<Json<Value>> {
+    // Ajouter une passkey depuis une appli verrouillée contournerait le verrou.
+    if status.locked {
+        return Err(AppError::new(StatusCode::LOCKED, "Appli verrouillée").with_code("locked"));
+    }
     let existing: Vec<(String,)> =
         sqlx::query_as("SELECT passkey FROM passkeys WHERE user_id = ?").bind(&user.id).fetch_all(&s.db).await?;
     let exclude: Vec<CredentialID> = existing
@@ -147,7 +161,7 @@ struct RegisterFinish {
 
 async fn passkey_register_finish(
     State(s): State<AppState>,
-    user: CurrentUser,
+    SessionUser { user, .. }: SessionUser,
     Json(b): Json<RegisterFinish>,
 ) -> AppResult<StatusCode> {
     let Some(Challenge::Register { user_id, name, state }) = s.take_challenge(&b.challenge_id) else {
@@ -185,6 +199,12 @@ async fn delete_passkey(State(s): State<AppState>, user: CurrentUser, Path(id): 
     if r.rows_affected() == 0 {
         return Err(AppError::not_found("Passkey introuvable"));
     }
+    // Plus de passkey : plus rien pour déverrouiller, on retire le verrou.
+    sqlx::query("UPDATE users SET lock_minutes = NULL WHERE id = ? AND NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?)")
+        .bind(&user.id)
+        .bind(&user.id)
+        .execute(&s.db)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

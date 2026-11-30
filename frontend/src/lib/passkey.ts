@@ -38,3 +38,10 @@ export function deviceName(): string {
 	if (/Linux/i.test(ua)) return 'PC Linux';
 	return 'Passkey';
 }
+
+/** Vérification forte par passkey (empreinte / visage / code du téléphone) pour le compte connecté. */
+export async function verifyWithPasskey(): Promise<void> {
+	const { challenge_id, options } = await post<{ challenge_id: string; options: PublicKeyCredentialRequestOptionsJSON }>('/auth/verify/start');
+	const credential = await startAuthentication({ optionsJSON: options });
+	await post('/auth/verify/finish', { challenge_id, credential });
+}

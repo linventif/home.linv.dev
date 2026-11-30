@@ -12,7 +12,7 @@ use sqlx::FromRow;
 use crate::{
     auth::CurrentUser,
     error::AppResult,
-    routes::{calendar, cars, issues, notes, shopping},
+    routes::{calendar, cars, inventory, issues, notes, shopping},
     state::AppState,
 };
 
@@ -40,7 +40,7 @@ pub async fn fetch_activity(s: &AppState, limit: i64, include_auth: bool) -> App
     Ok(sqlx::query_as(
         "SELECT a.id, a.user_id, u.name AS user_name, u.color AS user_color, a.kind, a.summary, a.entity_id, a.created_at
          FROM activity a LEFT JOIN users u ON u.id = a.user_id
-         WHERE (?1 OR a.kind != 'auth') ORDER BY a.id DESC LIMIT ?2",
+         WHERE (?1 OR a.kind NOT IN ('auth', 'vault')) ORDER BY a.id DESC LIMIT ?2",
     )
     .bind(include_auth)
     .bind(limit.clamp(1, 500))
@@ -53,8 +53,22 @@ struct ActivityQuery {
     limit: Option<i64>,
 }
 
-async fn activity(State(s): State<AppState>, _u: CurrentUser, Query(q): Query<ActivityQuery>) -> AppResult<Json<Vec<ActivityEntry>>> {
-    Ok(Json(fetch_activity(&s, q.limit.unwrap_or(50).min(200), false).await?))
+/// Fil d'activité visible par l'utilisateur : l'entourage ne voit que les sections qui lui sont ouvertes.
+async fn visible_activity(s: &AppState, u: &CurrentUser, limit: i64) -> AppResult<Vec<ActivityEntry>> {
+    if u.group == "family" {
+        return fetch_activity(s, limit, false).await;
+    }
+    let allowed = crate::perms::extended_features(s).await?;
+    Ok(fetch_activity(s, 500, false)
+        .await?
+        .into_iter()
+        .filter(|a| crate::perms::feature_for_activity(&a.kind).is_some_and(|f| allowed.iter().any(|x| x == f)))
+        .take(limit.max(0) as usize)
+        .collect())
+}
+
+async fn activity(State(s): State<AppState>, u: CurrentUser, Query(q): Query<ActivityQuery>) -> AppResult<Json<Vec<ActivityEntry>>> {
+    Ok(Json(visible_activity(&s, &u, q.limit.unwrap_or(50).min(200)).await?))
 }
 
 #[derive(Serialize, FromRow)]
@@ -63,11 +77,14 @@ pub struct Member {
     pub name: String,
     pub color: String,
     pub role: String,
+    #[serde(rename = "group")]
+    pub member_group: String,
+    pub relation: Option<String>,
 }
 
 async fn users(State(s): State<AppState>, _u: CurrentUser) -> AppResult<Json<Vec<Member>>> {
     Ok(Json(
-        sqlx::query_as("SELECT id, name, color, role FROM users WHERE disabled = 0 ORDER BY name")
+        sqlx::query_as("SELECT id, name, color, role, member_group, relation FROM users WHERE disabled = 0 ORDER BY member_group DESC, name")
             .fetch_all(&s.db)
             .await?,
     ))
@@ -82,6 +99,9 @@ struct Dashboard {
     pinned_notes: Vec<notes::Note>,
     /// Articles encore à acheter.
     shopping: Vec<String>,
+    /// Inventaire : bientôt périmés et stocks bas.
+    expiring: Vec<inventory::InvItem>,
+    low_stock: Vec<inventory::InvItem>,
     activity: Vec<ActivityEntry>,
 }
 
@@ -97,18 +117,29 @@ async fn dashboard(State(s): State<AppState>, u: CurrentUser, Query(q): Query<Da
         local.and_local_timezone(s.config.timezone).earliest().map(|d| d.with_timezone(&Utc)).unwrap_or_else(Utc::now)
     });
 
-    let car_rows: Vec<cars::Car> = sqlx::query_as("SELECT * FROM cars WHERE archived = 0 ORDER BY name").fetch_all(&s.db).await?;
+    // Chaque bloc n'est rempli que si la section est accessible (groupe étendu).
+    let features = crate::perms::features_for(&s, &u.group).await?;
+    let can = |f: &str| features.iter().any(|x| x == f);
+
     let mut car_list = Vec::new();
-    for c in car_rows {
-        car_list.push(cars::car_status(&s, c).await?);
+    if can("cars") {
+        let car_rows: Vec<cars::Car> = sqlx::query_as("SELECT * FROM cars WHERE archived = 0 ORDER BY name").fetch_all(&s.db).await?;
+        for c in car_rows {
+            car_list.push(cars::car_status(&s, c).await?);
+        }
     }
+    let events = if can("agenda") { calendar::occurrences(&s, Some(&u), day_start, day_start + Duration::days(2), None).await? } else { vec![] };
+    let open_issues = if can("issues") { issues::fetch_open_issues(&s).await? } else { vec![] };
+    let pinned_notes =
+        if can("notes") { notes::fetch_notes(&s, false).await?.into_iter().filter(|n| n.pinned).take(6).collect() } else { vec![] };
+    let activity = visible_activity(&s, &u, 15).await?;
+    let shopping = if can("shopping") {
+        shopping::active_items(&s).await?.into_iter().filter(|i| !i.checked).map(|i| i.name).collect()
+    } else {
+        vec![]
+    };
+    let today = day_start.with_timezone(&s.config.timezone).date_naive();
+    let (expiring, low_stock) = if can("inventory") { inventory::alerts(&s, today).await? } else { (vec![], vec![]) };
 
-    let events = calendar::occurrences(&s, Some(&u), day_start, day_start + Duration::days(2), None).await?;
-    let open_issues = issues::fetch_open_issues(&s).await?;
-    let pinned_notes = notes::fetch_notes(&s, false).await?.into_iter().filter(|n| n.pinned).take(6).collect();
-    let activity = fetch_activity(&s, 15, false).await?;
-
-    let shopping = shopping::active_items(&s).await?.into_iter().filter(|i| !i.checked).map(|i| i.name).collect();
-
-    Ok(Json(Dashboard { cars: car_list, events, open_issues, pinned_notes, shopping, activity }))
+    Ok(Json(Dashboard { cars: car_list, events, open_issues, pinned_notes, shopping, expiring, low_stock, activity }))
 }

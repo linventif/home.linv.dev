@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use webauthn_rs::prelude::*;
 
 use crate::{
-    auth::{CurrentUser, clear_session_cookie, create_session},
+    auth::{CurrentUser, SessionStatus, SessionUser, clear_session_cookie, create_session, require_passkey_policy},
     error::{AppError, AppResult},
     state::{AppState, Challenge},
     util::{b64url, log_activity, new_id, normalize_email, now, sha256_hex},
@@ -34,6 +34,9 @@ pub fn router() -> Router<AppState> {
         .route("/email/verify", post(email_verify))
         .route("/passkey/start", post(passkey_start))
         .route("/passkey/finish", post(passkey_finish))
+        .route("/verify/start", post(verify_start))
+        .route("/verify/finish", post(verify_finish))
+        .route("/verify/password", post(verify_password))
 }
 
 fn user_agent(h: &HeaderMap) -> Option<String> {
@@ -53,7 +56,7 @@ pub fn hash_password(password: &str) -> AppResult<String> {
         .map_err(AppError::internal)
 }
 
-fn verify_password(password: &str, hash: &str) -> bool {
+pub fn verify_password_hash(password: &str, hash: &str) -> bool {
     PasswordHash::new(hash)
         .map(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
         .unwrap_or(false)
@@ -78,12 +81,18 @@ async fn config(State(s): State<AppState>) -> Json<AuthConfig> {
 pub struct Me {
     #[serde(flatten)]
     user: CurrentUser,
+    #[serde(flatten)]
+    status: SessionStatus,
+    require_passkey: bool,
+    relation: Option<String>,
+    /// Sections accessibles (toutes pour la famille).
+    features: Vec<String>,
     has_password: bool,
     passkeys: i64,
     calendar_token: String,
 }
 
-pub async fn me(State(s): State<AppState>, user: CurrentUser) -> AppResult<Json<Me>> {
+pub async fn me(State(s): State<AppState>, SessionUser { user, status }: SessionUser) -> AppResult<Json<Me>> {
     let (has_password, calendar_token): (bool, String) =
         sqlx::query_as("SELECT password_hash IS NOT NULL, calendar_token FROM users WHERE id = ?")
             .bind(&user.id)
@@ -93,10 +102,13 @@ pub async fn me(State(s): State<AppState>, user: CurrentUser) -> AppResult<Json<
         .bind(&user.id)
         .fetch_one(&s.db)
         .await?;
-    Ok(Json(Me { user, has_password, passkeys, calendar_token }))
+    let require_passkey = require_passkey_policy(&s).await?;
+    let (relation,): (Option<String>,) = sqlx::query_as("SELECT relation FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
+    let features = crate::perms::features_for(&s, &user.group).await?;
+    Ok(Json(Me { user, status, require_passkey, relation, features, has_password, passkeys, calendar_token }))
 }
 
-async fn logout(State(s): State<AppState>, jar: CookieJar, user: CurrentUser) -> AppResult<(CookieJar, StatusCode)> {
+async fn logout(State(s): State<AppState>, jar: CookieJar, SessionUser { user, .. }: SessionUser) -> AppResult<(CookieJar, StatusCode)> {
     if let Some(hash) = &user.session {
         sqlx::query("DELETE FROM sessions WHERE token_hash = ?").bind(hash).execute(&s.db).await?;
     }
@@ -140,7 +152,7 @@ async fn login_password(
             .fetch_optional(&s.db)
             .await?;
     let ok = match &user {
-        Some((_, Some(hash))) => verify_password(&body.password, hash),
+        Some((_, Some(hash))) => verify_password_hash(&body.password, hash),
         _ => {
             // Même coût qu'une vérification réelle, pour ne pas révéler l'existence du compte.
             let _ = hash_password("timing-equalizer-password");
@@ -153,6 +165,13 @@ async fn login_password(
     }
     s.clear_failures(&login);
     let (id, _) = user.unwrap();
+    // Passkey obligatoire : une fois la passkey créée, le mot de passe ne suffit plus.
+    if require_passkey_policy(&s).await? {
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM passkeys WHERE user_id = ?").bind(&id).fetch_one(&s.db).await?;
+        if n > 0 {
+            return Err(AppError::forbidden("Connexion par passkey obligatoire : utilise ton empreinte").with_code("passkey_only"));
+        }
+    }
     let jar = create_session(&s, jar, &id, "password", user_agent(&headers)).await?;
     Ok((jar, Json(json!({ "ok": true }))))
 }
@@ -310,4 +329,97 @@ async fn passkey_finish(
     let jar = create_session(&s, jar, &user_id, "passkey", user_agent(&headers)).await?;
     log_activity(&s.db, Some(&user_id), "auth", "s'est connecté avec une passkey", None).await;
     Ok((jar, Json(json!({ "ok": true }))))
+}
+
+// --- Vérification forte (déverrouillage de l'appli, affichage des secrets du coffre) ----------
+
+async fn mark_verified(s: &AppState, session: Option<&str>) -> AppResult<()> {
+    if let Some(hash) = session {
+        sqlx::query("UPDATE sessions SET verified_at = ?, active_at = ? WHERE token_hash = ?")
+            .bind(now())
+            .bind(now())
+            .bind(hash)
+            .execute(&s.db)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Défi limité aux passkeys de l'utilisateur connecté.
+async fn verify_start(State(s): State<AppState>, SessionUser { user, .. }: SessionUser) -> AppResult<Json<Value>> {
+    crate::ensure!(user.session.is_some(), "Réservé aux sessions de l'appli");
+    let rows: Vec<(String,)> = sqlx::query_as("SELECT passkey FROM passkeys WHERE user_id = ?").bind(&user.id).fetch_all(&s.db).await?;
+    let keys: Vec<Passkey> = rows.iter().filter_map(|(j,)| serde_json::from_str(j).ok()).collect();
+    if keys.is_empty() {
+        return Err(AppError::bad_request("Aucune passkey sur ce compte").with_code("no_passkey"));
+    }
+    let (rcr, state) = s.webauthn.start_passkey_authentication(&keys).map_err(AppError::internal)?;
+    let challenge_id = new_id();
+    s.put_challenge(challenge_id.clone(), Challenge::Verify { user_id: user.id, state });
+    Ok(Json(json!({ "challenge_id": challenge_id, "options": rcr.public_key })))
+}
+
+async fn verify_finish(
+    State(s): State<AppState>,
+    SessionUser { user, .. }: SessionUser,
+    Json(body): Json<PasskeyFinish>,
+) -> AppResult<StatusCode> {
+    let Some(Challenge::Verify { user_id, state }) = s.take_challenge(&body.challenge_id) else {
+        return Err(AppError::bad_request("Défi expiré, recommence"));
+    };
+    if user_id != user.id {
+        return Err(AppError::forbidden("Défi d'un autre utilisateur"));
+    }
+    let result = s.webauthn.finish_passkey_authentication(&body.credential, &state).map_err(|e| {
+        tracing::info!("vérification passkey refusée: {e:?}");
+        AppError::unauthorized("Vérification refusée")
+    })?;
+    // Mise à jour du compteur de la passkey utilisée.
+    let cred_id = b64url(result.cred_id().as_ref());
+    let row: Option<(String, String)> = sqlx::query_as("SELECT id, passkey FROM passkeys WHERE credential_id = ? AND user_id = ?")
+        .bind(&cred_id)
+        .bind(&user.id)
+        .fetch_optional(&s.db)
+        .await?;
+    if let Some((pk_id, json)) = row {
+        if let Ok(mut pk) = serde_json::from_str::<Passkey>(&json) {
+            pk.update_credential(&result);
+            sqlx::query("UPDATE passkeys SET passkey = ?, last_used_at = ? WHERE id = ?")
+                .bind(serde_json::to_string(&pk).map_err(AppError::internal)?)
+                .bind(now())
+                .bind(pk_id)
+                .execute(&s.db)
+                .await?;
+        }
+    }
+    mark_verified(&s, user.session.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct VerifyPassword {
+    password: String,
+}
+
+/// Vérification par mot de passe : seulement pour un compte qui n'a pas encore de passkey.
+async fn verify_password(
+    State(s): State<AppState>,
+    SessionUser { user, status }: SessionUser,
+    Json(body): Json<VerifyPassword>,
+) -> AppResult<StatusCode> {
+    if status.passkeys > 0 {
+        return Err(AppError::forbidden("Utilise ta passkey (empreinte) pour confirmer").with_code("passkey_only"));
+    }
+    let key = format!("verify:{}", user.id);
+    if s.is_locked(&key) {
+        return Err(AppError::too_many("Trop de tentatives, réessaie dans 15 minutes"));
+    }
+    let (hash,): (Option<String>,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
+    if !hash.as_deref().is_some_and(|h| verify_password_hash(&body.password, h)) {
+        s.record_failure(&key);
+        return Err(AppError::unauthorized("Mot de passe incorrect"));
+    }
+    s.clear_failures(&key);
+    mark_verified(&s, user.session.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

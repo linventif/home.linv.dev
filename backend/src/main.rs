@@ -1,18 +1,22 @@
 mod auth;
 mod config;
+mod crypto;
 mod error;
 mod ics;
 mod mail;
+mod perms;
 mod routes;
 mod state;
 mod util;
 
 use std::{str::FromStr, time::Duration};
 
+use anyhow::Context;
+
 use axum::{
     Router,
     extract::{Request, State},
-    http::{HeaderValue, header},
+    http::{HeaderName, HeaderValue, header},
     middleware::{self, Next},
     response::Response,
 };
@@ -39,6 +43,20 @@ async fn main() -> anyhow::Result<()> {
     let db = open_db(&config.database_url).await?;
     sqlx::migrate!("./migrations").run(&db).await?;
 
+    // Commande de secours (accès root au serveur) : `home-hub reset-passkeys <identifiant>`
+    // supprime les passkeys d'un compte pour qu'il puisse se reconnecter par mot de passe.
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("reset-passkeys") {
+        let username = args.get(2).context("usage : home-hub reset-passkeys <identifiant>")?;
+        let r = sqlx::query("DELETE FROM passkeys WHERE user_id = (SELECT id FROM users WHERE username = ? COLLATE NOCASE)")
+            .bind(username)
+            .execute(&db)
+            .await?;
+        sqlx::query("UPDATE users SET lock_minutes = NULL WHERE username = ? COLLATE NOCASE").bind(username).execute(&db).await?;
+        println!("{} passkey(s) supprimée(s) pour {username}", r.rows_affected());
+        return Ok(());
+    }
+
     let webauthn = {
         let mut b = WebauthnBuilder::new(config.rp_id(), &config.public_url)?.rp_name(&config.app_name);
         for o in &config.extra_origins {
@@ -47,7 +65,8 @@ async fn main() -> anyhow::Result<()> {
         b.build()?
     };
     let mailer = Mailer::new(config.smtp.as_ref())?;
-    let state = AppState::new(db, config.clone(), webauthn, mailer);
+    let vault = crypto::Vault::load(config.vault_key.as_deref(), &config.vault_key_file)?;
+    let state = AppState::new(db, config.clone(), webauthn, mailer, vault);
 
     bootstrap_admin(&state).await?;
     spawn_background_jobs(state.clone());
@@ -72,6 +91,22 @@ async fn main() -> anyhow::Result<()> {
             HeaderValue::from_static("strict-origin-when-cross-origin"),
         ))
         .layer(SetResponseHeaderLayer::if_not_present(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+                 connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; \
+                 base-uri 'self'; form-action 'self'; object-src 'none'",
+            ),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("permissions-policy"),
+            HeaderValue::from_static("camera=(self), microphone=(), geolocation=(), payment=(), usb=()"),
+        ))
         .layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
@@ -143,6 +178,7 @@ fn spawn_background_jobs(state: AppState) {
             let _ = sqlx::query("DELETE FROM sessions WHERE expires_at < ?").bind(now).execute(&state.db).await;
             let _ = sqlx::query("DELETE FROM email_codes WHERE expires_at < ?").bind(now).execute(&state.db).await;
             routes::devices::cleanup(&state).await;
+            routes::clips::cleanup(&state).await;
             let _ = sqlx::query("DELETE FROM activity WHERE created_at < ?")
                 .bind(now - chrono::Duration::days(365))
                 .execute(&state.db)

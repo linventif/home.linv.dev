@@ -50,9 +50,11 @@ export default function Shopping() {
 		qc.invalidateQueries({ queryKey: ['dashboard'] });
 	};
 
-	const clear = useAction(() => post<{ cleared: number }>('/shopping/clear'), {
-		invalidate: [KEY, ['shopping-suggestions'], ['dashboard'], ['activity']],
-		success: (r) => `Panier vidé (${r.cleared}) — bien joué 🛒`,
+	const [finishing, setFinishing] = useState(false);
+	const clear = useAction((toInventory: boolean) => post<{ cleared: number; stored: number }>('/shopping/clear', { to_inventory: toInventory }), {
+		invalidate: [KEY, ['shopping-suggestions'], ['dashboard'], ['activity'], ['inventory']],
+		success: (r) => (r.stored ? `${r.stored} article(s) rangé(s) dans l'inventaire 📦` : `Panier vidé (${r.cleared}) — bien joué 🛒`),
+		onSuccess: () => setFinishing(false),
 	});
 
 	const submit = (e: FormEvent) => {
@@ -137,7 +139,7 @@ export default function Shopping() {
 							<button className="text-sm font-semibold text-base-content/60 flex items-center gap-1" onClick={() => setShowCart((v) => !v)}>
 								<ShoppingBasket size={16} /> Dans le panier ({cart.length}) {showCart ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
 							</button>
-							<button className="btn btn-sm btn-success" onClick={() => clear.mutate()} disabled={clear.isPending}>
+							<button className="btn btn-sm btn-success" onClick={() => setFinishing(true)} disabled={clear.isPending}>
 								<Check size={16} /> Courses terminées
 							</button>
 						</div>
@@ -153,6 +155,19 @@ export default function Shopping() {
 			</div>
 
 			{editing && <EditModal item={editing} onClose={() => setEditing(null)} />}
+			<Modal open={finishing} onClose={() => setFinishing(false)} title="Courses terminées 🎉">
+				<p className="text-sm text-base-content/70 mb-4">
+					{cart.length} article{cart.length > 1 ? 's' : ''} dans le panier. On les range dans l'inventaire ?
+				</p>
+				<div className="flex flex-col gap-2">
+					<button className="btn btn-primary" onClick={() => clear.mutate(true)} disabled={clear.isPending}>
+						📦 Ranger dans l'inventaire et vider
+					</button>
+					<button className="btn btn-soft" onClick={() => clear.mutate(false)} disabled={clear.isPending}>
+						Juste vider le panier
+					</button>
+				</div>
+			</Modal>
 		</>
 	);
 }
