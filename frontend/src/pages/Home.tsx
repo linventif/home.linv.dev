@@ -11,6 +11,7 @@ import { CarCard } from '../components/CarCard';
 import { EventModal } from '../components/EventModal';
 import { PushPrompt } from '../components/PushPrompt';
 import { InstallPrompt } from '../components/InstallPrompt';
+import { IotAlerts, useIotAlerts } from '../components/IotAlerts';
 import { Avatar, ErrorBox, Loading } from '../components/ui';
 import { IssueFormModal, IssueRow } from './Issues';
 import { NoteCard } from './Notes';
@@ -56,6 +57,18 @@ function IssueSection({ issues, title = 'À faire à la maison' }: { issues: Iss
 }
 
 export default function Home() {
+	const alerts = useIotAlerts();
+	const activeAlertCount = (alerts.data ?? []).filter((alert) => !alert.resolved_at).length;
+	const allowInstallPopup = alerts.isSuccess && activeAlertCount === 0;
+	return (
+		<div className="flex min-w-0 flex-col gap-6">
+			<IotAlerts query={alerts} />
+			<HomeDashboard allowInstallPopup={allowInstallPopup} activeAlertCount={activeAlertCount} />
+		</div>
+	);
+}
+
+function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPopup: boolean; activeAlertCount: number }) {
 	const me = useMe().data!;
 	const dash = useQuery({
 		queryKey: ['dashboard', me.id],
@@ -79,12 +92,12 @@ export default function Home() {
 					{greeting()} {firstName} 👋
 				</h1>
 				<p className="text-base-content/60 text-sm">
-					{d.open_issues.length === 0 ? 'Rien à signaler à la maison.' : `${d.open_issues.length} chose${d.open_issues.length > 1 ? 's' : ''} à faire à la maison.`}
+					{activeAlertCount > 0 ? `${activeAlertCount} alerte${activeAlertCount > 1 ? 's' : ''} à vérifier.` : d.open_issues.length === 0 ? 'Rien à signaler à la maison.' : `${d.open_issues.length} chose${d.open_issues.length > 1 ? 's' : ''} à faire à la maison.`}
 				</p>
 			</div>
 
 			<IssueSection issues={priorityIssues} />
-			<InstallPrompt autoOpen />
+			{allowInstallPopup && <InstallPrompt autoOpen />}
 			<PushPrompt />
 
 			<div className="grid grid-cols-2 gap-2">

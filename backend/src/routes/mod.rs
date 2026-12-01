@@ -8,6 +8,7 @@ pub mod dashboard;
 pub mod devices;
 pub mod home;
 pub mod inventory;
+pub mod iot_alerts;
 pub mod issues;
 pub mod notes;
 pub mod photos;
@@ -33,6 +34,7 @@ pub fn api_router() -> Router<AppState> {
         .merge(notes::router())
         .merge(shopping::router())
         .merge(inventory::router())
+        .merge(iot_alerts::router())
         .merge(vault::router())
         .merge(push::router())
         .merge(photos::router())

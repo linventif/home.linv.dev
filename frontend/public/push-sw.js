@@ -13,6 +13,8 @@ self.addEventListener('push', (event) => {
 			silent: false,
 			tag: data.tag || undefined,
 			renotify: Boolean(data.tag),
+			// Les alertes IoT restent visibles jusqu'à interaction sur les plateformes compatibles.
+			requireInteraction: data.requireInteraction === true,
 			icon: '/pwa-192.png',
 			badge: '/badge-96.png',
 			data: { url: data.url || '/' },

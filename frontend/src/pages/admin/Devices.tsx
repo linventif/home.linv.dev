@@ -4,8 +4,9 @@ import { Copy, KeyRound, Pencil, Plus, Power, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../../lib/api';
 import { DEVICE_KINDS, ago } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
-import type { Device, DeviceAction } from '../../lib/types';
+import type { Device, DeviceAction, DeviceAlertRule } from '../../lib/types';
 import { DeviceReports, StateView } from '../../components/DeviceCard';
+import { DeviceAlertRules } from '../../components/DeviceAlertRules';
 import { useToast } from '../../components/toast';
 import { ErrorBox, Field, Loading, Modal } from '../../components/ui';
 
@@ -79,6 +80,14 @@ export default function DevicesTab() {
 							</div>
 							<StateView state={d.last_state} />
 							<DeviceReports deviceId={d.id} deviceName={d.name} />
+							<section className="min-w-0 rounded-box border border-base-300 p-3 text-sm" aria-label={`Alertes automatiques de ${d.name}`}>
+								<h3 className="font-semibold mb-2">Alertes automatiques</h3>
+								{(d.alert_rules ?? []).length === 0 ? <p className="text-base-content/50">Aucune alerte automatique.</p> : (
+									<ul className="flex flex-col gap-2">
+										{d.alert_rules.map((rule) => <li key={rule.event} className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-medium break-words">{rule.title}</span><span className={`badge badge-sm ${rule.enabled ? 'badge-success badge-soft' : 'badge-ghost'}`}>{rule.enabled ? 'Activée' : 'Désactivée'}</span></div><p className="text-xs text-base-content/60 break-all">{rule.event} · Alerte pour tous les membres</p></li>)}
+									</ul>
+								)}
+							</section>
 							<div className="flex flex-wrap gap-1">
 								{d.actions.map((a) => (
 									<span key={a.key} className="badge badge-outline badge-sm font-mono" title={a.payload ? JSON.stringify(a.payload) : undefined}>
@@ -123,6 +132,7 @@ function DeviceModal({ device, onClose, onCreated }: { device: Device | null; on
 	const [name, setName] = useState(device?.name ?? '');
 	const [kind, setKind] = useState(device?.kind ?? 'other');
 	const [description, setDescription] = useState(device?.description ?? '');
+	const [alertRules, setAlertRules] = useState<DeviceAlertRule[]>(() => (device?.alert_rules ?? []).map((rule) => ({ ...rule })));
 	const [actions, setActions] = useState<(DeviceAction & { payloadText: string })[]>(
 		(device?.actions ?? []).map((a) => ({ ...a, payloadText: a.payload ? JSON.stringify(a.payload) : '' })),
 	);
@@ -141,7 +151,9 @@ function DeviceModal({ device, onClose, onCreated }: { device: Device | null; on
 				}
 				return { key: a.key, label: a.label, payload, confirm: a.confirm };
 			});
-			const body = { name, kind, description, actions: parsed };
+			const alert_rules = alertRules.map((rule) => ({ ...rule, event: rule.event.trim(), title: rule.title.trim(), body: rule.body.trim() }));
+			if (new Set(alert_rules.map((rule) => rule.event)).size !== alert_rules.length) throw new Error('Chaque événement ne peut avoir qu’une seule alerte automatique.');
+			const body = { name, kind, description, actions: parsed, alert_rules };
 			return device ? patch(`/admin/devices/${device.id}`, body).then(() => null) : post<{ token: string }>('/admin/devices', body);
 		},
 		{
@@ -230,6 +242,7 @@ function DeviceModal({ device, onClose, onCreated }: { device: Device | null; on
 						</button>
 					</div>
 				</fieldset>
+				<DeviceAlertRules rules={alertRules} onChange={setAlertRules} disabled={save.isPending} />
 				{error && <p className="text-error text-sm">{error}</p>}
 				<button className="btn btn-primary mt-4" disabled={save.isPending}>
 					{device ? 'Enregistrer' : 'Enregistrer et générer la clé'}

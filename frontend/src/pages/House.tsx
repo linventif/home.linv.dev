@@ -7,6 +7,7 @@ import { get } from '../lib/api';
 import { ago, fmt } from '../lib/format';
 import type { Device, HomeOverview, PoolReading } from '../lib/types';
 import { DeviceCard } from '../components/DeviceCard';
+import { IotAlerts, useIotAlerts } from '../components/IotAlerts';
 import { Empty, ErrorBox, Loading, PageHeader } from '../components/ui';
 
 const MODE: Record<string, string> = { AUTO: 'Automatique', ON: 'Forcée allumée', OFF: 'Forcée éteinte' };
@@ -52,6 +53,7 @@ export function PoolSummary({ home, compact = false }: { home: HomeOverview; com
 }
 
 export default function House() {
+	const alerts = useIotAlerts();
 	const home = useQuery({ queryKey: ['home'], queryFn: () => get<HomeOverview>('/home'), refetchInterval: 30_000 });
 	const devices = useQuery({ queryKey: ['devices'], queryFn: () => get<Device[]>('/devices'), refetchInterval: 10_000 });
 	const [hours, setHours] = useState(24);
@@ -64,6 +66,7 @@ export default function House() {
 	return (
 		<>
 			<PageHeader title="Maison connectée" subtitle="Capteurs et équipements" />
+			<IotAlerts query={alerts} showHistory />
 			{home.isPending && <Loading />}
 			{home.isError && <ErrorBox error={home.error} />}
 			{devices.isPending && <Loading label="Chargement des appareils…" />}

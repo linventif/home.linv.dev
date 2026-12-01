@@ -23,6 +23,7 @@ use crate::{
     auth::{AdminUser, CurrentUser},
     error::{AppError, AppResult},
     state::AppState,
+    routes::iot_alerts::{self, AlertRule},
     util::{log_activity, new_id, now, opt, random_token, required, sha256_hex},
 };
 
@@ -77,6 +78,7 @@ struct DeviceRow {
     description: Option<String>,
     token_prefix: String,
     actions: String,
+    alert_rules: String,
     disabled: bool,
     last_seen_at: Option<DateTime<Utc>>,
     last_ip: Option<String>,
@@ -91,6 +93,7 @@ pub struct Device {
     kind: String,
     description: Option<String>,
     actions: Vec<DeviceAction>,
+    alert_rules: Vec<AlertRule>,
     online: bool,
     last_seen_at: Option<DateTime<Utc>>,
     last_state: Option<Value>,
@@ -108,6 +111,7 @@ impl DeviceRow {
         Device {
             online: !self.disabled && self.last_seen_at.is_some_and(|t| now() - t < Duration::seconds(ONLINE_WINDOW_SECS)),
             actions: serde_json::from_str(&self.actions).unwrap_or_default(),
+            alert_rules: serde_json::from_str(&self.alert_rules).unwrap_or_default(),
             last_state: self.last_state.and_then(|s| serde_json::from_str(&s).ok()),
             token_prefix: admin.then_some(self.token_prefix),
             last_ip: if admin { self.last_ip } else { None },
@@ -122,10 +126,10 @@ impl DeviceRow {
     }
 }
 
-const DEVICE_SELECT: &str = "SELECT id, name, kind, description, token_prefix, actions, disabled, last_seen_at, last_ip, last_state, created_at FROM devices";
+const DEVICE_SELECT: &str = "SELECT id, name, kind, description, token_prefix, actions, alert_rules, disabled, last_seen_at, last_ip, last_state, created_at FROM devices";
 
 async fn fetch_row(s: &AppState, id: &str) -> AppResult<DeviceRow> {
-    sqlx::query_as("SELECT id, name, kind, description, token_prefix, actions, disabled, last_seen_at, last_ip, last_state, created_at FROM devices WHERE id = ?")
+    sqlx::query_as("SELECT id, name, kind, description, token_prefix, actions, alert_rules, disabled, last_seen_at, last_ip, last_state, created_at FROM devices WHERE id = ?")
         .bind(id)
         .fetch_optional(&s.db)
         .await?
@@ -233,6 +237,7 @@ async fn report(State(s): State<AppState>, dev: DeviceAuth, headers: HeaderMap, 
             .bind(now())
             .execute(&s.db)
             .await?;
+        iot_alerts::process_report(&s, &dev.id, &dev.name, st).await?;
     }
 
     // Commandes en attente récentes → livrées.
@@ -295,7 +300,7 @@ async fn ack(State(s): State<AppState>, dev: DeviceAuth, Path(id): Path<String>,
 
 async fn list_devices(State(s): State<AppState>, _u: CurrentUser) -> AppResult<Json<Vec<Device>>> {
     let rows: Vec<DeviceRow> =
-        sqlx::query_as("SELECT id, name, kind, description, token_prefix, actions, disabled, last_seen_at, last_ip, last_state, created_at FROM devices WHERE disabled = 0 ORDER BY name")
+        sqlx::query_as("SELECT id, name, kind, description, token_prefix, actions, alert_rules, disabled, last_seen_at, last_ip, last_state, created_at FROM devices WHERE disabled = 0 ORDER BY name")
             .fetch_all(&s.db)
             .await?;
     Ok(Json(rows.into_iter().map(|r| r.into_device(false)).collect()))
@@ -393,6 +398,7 @@ struct DeviceInput {
     kind: Option<String>,
     description: Option<String>,
     actions: Option<Vec<DeviceAction>>,
+    alert_rules: Option<Vec<AlertRule>>,
     disabled: Option<bool>,
 }
 
@@ -428,10 +434,11 @@ async fn admin_create(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b
     let kind = b.kind.unwrap_or_else(|| "other".into());
     crate::ensure!(KINDS.contains(&kind.as_str()), "Type d'appareil inconnu");
     let actions = validate_actions(b.actions.unwrap_or_default())?;
+    let alert_rules = iot_alerts::validate_rules(b.alert_rules.unwrap_or_default())?;
     let (token, prefix, hash) = new_token();
     let id = new_id();
     sqlx::query(
-        "INSERT INTO devices (id, name, kind, description, token_hash, token_prefix, actions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO devices (id, name, kind, description, token_hash, token_prefix, actions, alert_rules, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&name)
@@ -440,6 +447,7 @@ async fn admin_create(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b
     .bind(hash)
     .bind(prefix)
     .bind(actions)
+    .bind(alert_rules)
     .bind(now())
     .execute(&s.db)
     .await?;
@@ -465,11 +473,16 @@ async fn admin_update(
         Some(a) => validate_actions(a)?,
         None => d.actions,
     };
-    sqlx::query("UPDATE devices SET name = ?, kind = ?, description = ?, actions = ?, disabled = ? WHERE id = ?")
+    let alert_rules = match b.alert_rules {
+        Some(rules) => iot_alerts::validate_rules(rules)?,
+        None => d.alert_rules,
+    };
+    sqlx::query("UPDATE devices SET name = ?, kind = ?, description = ?, actions = ?, alert_rules = ?, disabled = ? WHERE id = ?")
         .bind(name)
         .bind(kind)
         .bind(if b.description.is_some() { opt(b.description) } else { d.description })
         .bind(actions)
+        .bind(alert_rules)
         .bind(b.disabled.unwrap_or(d.disabled))
         .bind(&id)
         .execute(&s.db)

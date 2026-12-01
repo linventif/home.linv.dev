@@ -120,6 +120,16 @@ Les appels HTTP, y compris les rapports réussis, apparaissent dans **Admin → 
 Sans nouvelles depuis 3 minutes, l'appareil apparaît hors ligne ; une action non récupérée en 10 minutes
 expire. L'historique d'état est gardé 30 jours.
 
+Dans **Admin → Appareils → Modifier → Alertes automatiques**, une règle associe un événement reçu
+(`event`) à un titre et un message. Le modèle **Risque débordement douche** écoute `high_water` :
+`{"event":"high_water","pump_on":true}` ou `{"state":{"event":"high_water"}}`.
+Le hub crée une alerte rouge en haut de l'accueil, conserve l'incident dans Maison connectée et envoie
+un push prioritaire à tous les comptes actifs abonnés aux alertes IoT, y compris sans accès aux commandes
+domotiques. La nouvelle préférence **Alertes des appareils connectés** est activée par défaut.
+Les rapports répétés mettent à jour le même incident sans renvoyer le push. **Marquer comme réglée**
+ne commande pas la pompe ; un nouveau déclenchement après résolution crée une nouvelle alerte.
+`pump_on` ou `pump_off` seuls ne prouvent pas que le risque d'eau haute est réglé.
+
 ## Sécurité
 
 | Mesure | Détail |

@@ -134,7 +134,7 @@ async fn get_prefs(State(s): State<AppState>, u: CurrentUser) -> AppResult<Json<
             .await?;
     let events: Vec<Value> = EVENTS
         .iter()
-        .filter(|(_, _, f)| features.iter().any(|x| x == f))
+        .filter(|(_, _, f)| push::event_available(f, &features))
         .map(|(k, label, _)| json!({ "event": k, "label": label, "enabled": set.get(*k).copied().unwrap_or(true) }))
         .collect();
     Ok(Json(json!({ "events": events, "devices": devices })))

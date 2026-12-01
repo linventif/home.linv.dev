@@ -253,12 +253,34 @@ export interface DeviceAction {
 	confirm?: boolean;
 }
 
+export interface DeviceAlertRule {
+	event: string;
+	title: string;
+	body: string;
+	enabled: boolean;
+}
+
+export interface IotAlert {
+	id: string;
+	device_id: string;
+	device_name: string;
+	event: string;
+	title: string;
+	body: string;
+	trigger_count: number;
+	last_triggered_at: string;
+	created_at: string;
+	resolved_at: string | null;
+	resolved_by: string | null;
+}
+
 export interface Device {
 	id: string;
 	name: string;
 	kind: string;
 	description: string | null;
 	actions: DeviceAction[];
+	alert_rules: DeviceAlertRule[];
 	online: boolean;
 	last_seen_at: string | null;
 	last_state: Record<string, unknown> | unknown[] | string | number | boolean | null;

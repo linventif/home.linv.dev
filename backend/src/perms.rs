@@ -67,6 +67,8 @@ mod tests {
         assert_eq!(feature_for_path("/api/vault/x/secret"), Some("vault"));
         assert_eq!(feature_for_path("/devices"), Some("house"));
         assert_eq!(feature_for_path("/api/dashboard"), None);
+        assert_eq!(feature_for_path("/iot-alerts"), None);
+        assert_eq!(feature_for_path("/api/iot-alerts/123/resolve"), None);
         assert_eq!(feature_for_path("/account/passkeys"), None);
     }
 }

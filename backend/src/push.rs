@@ -18,6 +18,8 @@ use crate::{perms, state::AppState, util::now};
 
 /// Événements notifiables (clé, libellé, section requise pour l'entourage).
 pub const EVENTS: &[(&str, &str, &str)] = &[
+    // Une alerte de la maison concerne aussi l'entourage sans accès aux commandes domotiques.
+    ("iot_alert", "Alertes des appareils connectés", ""),
     ("issue_new", "Nouveau signalement", "issues"),
     ("issue_assigned", "Un signalement m'est assigné", "issues"),
     ("issue_resolved", "Mon signalement est réglé", "issues"),
@@ -134,12 +136,12 @@ async fn notify_now(
         .find(|(k, _, _)| *k == event)
         .map(|(_, _, f)| *f)
         .unwrap_or("");
-    let extended_ok = perms::extended_features(s)
+    let extended_ok = feature.is_empty() || perms::extended_features(s)
         .await
         .map_err(|e| anyhow::anyhow!(e.message))?
         .iter()
         .any(|f| f == feature);
-    let body = serde_json::to_vec(payload)?;
+    let body = payload_bytes(event, payload)?;
     for uid in user_ids {
         let row: Option<(String, Option<bool>)> = sqlx::query_as(
             "SELECT u.member_group, (SELECT enabled FROM notification_prefs p WHERE p.user_id = u.id AND p.event = ?)
@@ -162,24 +164,44 @@ async fn notify_now(
         .fetch_all(&s.db)
         .await?;
         for sub in subs {
-            send_one(s, &sub, &body).await;
+            send_one(s, &sub, &body, event == "iot_alert").await;
         }
     }
     Ok(())
 }
 
+fn payload_bytes(event: &str, payload: &Payload) -> anyhow::Result<Vec<u8>> {
+    let mut value = serde_json::to_value(payload)?;
+    if event == "iot_alert" {
+        value["requireInteraction"] = true.into();
+    }
+    Ok(serde_json::to_vec(&value)?)
+}
+
+/// Une section vide désigne une notification globale, visible dans les préférences de tous.
+pub fn event_available(feature: &str, features: &[String]) -> bool {
+    feature.is_empty() || features.iter().any(|allowed| allowed == feature)
+}
+
 /// Envoie à un abonnement ; le supprime s'il n'existe plus (404/410).
-async fn send_one(s: &AppState, sub: &Sub, body: &[u8]) {
+async fn send_one(s: &AppState, sub: &Sub, body: &[u8], urgent: bool) {
     let result: anyhow::Result<reqwest::StatusCode> = async {
         let ua_public =
             PublicKey::from_sec1_bytes(&URL_SAFE_NO_PAD.decode(sub.p256dh.trim_end_matches('='))?)?;
         let auth_bytes = URL_SAFE_NO_PAD.decode(sub.auth.trim_end_matches('='))?;
         anyhow::ensure!(auth_bytes.len() == 16, "clé auth invalide");
-        let req = WebPushBuilder::new(
+        let builder = WebPushBuilder::new(
             sub.endpoint.parse()?,
             ua_public,
             Auth::clone_from_slice(&auth_bytes),
-        )
+        );
+        // Le risque reste dans l'app ; éviter une alerte push périmée plusieurs jours plus tard.
+        let builder = if urgent {
+            builder.with_valid_duration(std::time::Duration::from_secs(600))
+        } else {
+            builder
+        };
+        let req = builder
         .with_vapid(&s.pusher.key, &s.pusher.contact)
         .build(body.to_vec())
         .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -187,11 +209,11 @@ async fn send_one(s: &AppState, sub: &Sub, body: &[u8]) {
         let mut rb = s
             .http
             .post(parts.uri.to_string())
-            .body(body)
-            .header("Urgency", "normal");
+            .body(body);
         for (k, v) in parts.headers.iter() {
             rb = rb.header(k.as_str(), v.as_bytes());
         }
+        rb = rb.header("Urgency", if urgent { "high" } else { "normal" });
         Ok(rb.send().await?.status())
     }
     .await;
@@ -231,7 +253,7 @@ pub fn notify_direct(s: &AppState, user_id: String, payload: Payload) {
         .await
         .unwrap_or_default();
         for sub in subs {
-            send_one(&s, &sub, &body).await;
+            send_one(&s, &sub, &body, false).await;
         }
     });
 }
@@ -263,6 +285,26 @@ pub async fn once(s: &AppState, key: &str) -> bool {
 mod tests {
     use super::*;
     use web_push_native::p256::SecretKey;
+
+    #[test]
+    fn iot_alerts_are_available_without_house_access() {
+        let features = vec!["agenda".into(), "issues".into()];
+        let (_, _, required) = EVENTS.iter().find(|(key, _, _)| *key == "iot_alert").unwrap();
+        assert!(event_available(required, &features));
+        assert!(event_available(required, &[]));
+        assert!(!event_available("house", &features));
+    }
+
+    #[test]
+    fn iot_notification_requests_interaction_and_keeps_its_destination() {
+        let payload = Payload { title: "🚨 Risque de débordement de la douche".into(), body: "Pompe Douche : eau haute".into(), url: "/#iot-alert-123".into(), tag: "iot-alert:123".into() };
+        let alert: serde_json::Value = serde_json::from_slice(&payload_bytes("iot_alert", &payload).unwrap()).unwrap();
+        assert_eq!(alert["requireInteraction"], true);
+        assert_eq!(alert["url"], "/#iot-alert-123");
+        assert_eq!(alert["tag"], "iot-alert:123");
+        let normal: serde_json::Value = serde_json::from_slice(&payload_bytes("issue_new", &payload).unwrap()).unwrap();
+        assert!(normal.get("requireInteraction").is_none());
+    }
 
     #[test]
     fn message_encrypted_for_the_phone_and_signed() {
