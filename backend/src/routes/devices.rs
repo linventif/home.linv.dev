@@ -2,14 +2,15 @@
 //! actions déclenchées depuis l'appli et transmises à l'appareil (file de commandes).
 //!
 //! Protocole appareil (HTTP, `Authorization: Bearer dev_…`) :
-//!   POST /api/device/report          {"state": {...}}  → {"commands": [{id, action, payload}]}
+//!   POST /api/device/report          {"state": {...}} ou un objet JSON plat → {"commands": [{id, action, payload}]}
 //!   POST /api/device/commands/{id}/ack {"ok": true, "result": "…"}
 //! L'appareil appelle /report périodiquement (ex. toutes les 10 à 30 s) : c'est à la fois le battement
 //! de cœur, la publication d'état et la récupération des commandes en attente.
 
 use axum::{
     Json, Router,
-    extract::{FromRequestParts, Path, Query, State},
+    body::Bytes,
+    extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State},
     http::{HeaderMap, StatusCode, request::Parts},
     routing::{get, patch, post},
 };
@@ -35,7 +36,7 @@ pub const KINDS: &[&str] = &["pool", "sensor", "switch", "light", "heating", "ca
 
 pub fn device_router() -> Router<AppState> {
     Router::new()
-        .route("/device/report", post(report))
+        .route("/device/report", post(report).layer(DefaultBodyLimit::max(MAX_STATE_BYTES)))
         .route("/device/commands/{id}/ack", post(ack))
 }
 
@@ -181,21 +182,42 @@ fn client_ip(h: &HeaderMap) -> Option<String> {
         .map(|v| v.split(',').next().unwrap_or("").trim().chars().take(64).collect())
 }
 
-#[derive(Deserialize, Default)]
-struct ReportInput {
-    state: Option<Value>,
+/// Les ESP peuvent omettre Content-Type : un corps présent doit toujours être décodé ou rejeté.
+fn report_state(body: &[u8]) -> AppResult<Option<String>> {
+    if body.len() > MAX_STATE_BYTES {
+        return Err(AppError::new(StatusCode::PAYLOAD_TOO_LARGE, "Rapport trop volumineux (16 Ko max)"));
+    }
+    if body.is_empty() {
+        return Ok(None);
+    }
+    let value: Value = serde_json::from_slice(body).map_err(|_| AppError::bad_request("Rapport JSON invalide"))?;
+    let Value::Object(mut fields) = value else {
+        return Err(AppError::bad_request("Le rapport doit être un objet JSON"));
+    };
+    let state = match fields.remove("state") {
+        Some(Value::Object(nested)) => {
+            // Conserve device/event/uptime… ; l'état explicite prime en cas de collision.
+            fields.extend(nested);
+            Value::Object(fields)
+        }
+        Some(value) if !value.is_null() => {
+            if fields.is_empty() {
+                // Compatibilité avec les anciens rapports enveloppés (tableau, nombre, booléen…).
+                value
+            } else {
+                // Une valeur non objet ne se fusionne pas : on garde son enveloppe et les métadonnées.
+                fields.insert("state".into(), value);
+                Value::Object(fields)
+            }
+        }
+        _ if fields.is_empty() => return Ok(None),
+        _ => Value::Object(fields),
+    };
+    Ok(Some(serde_json::to_string(&state).map_err(AppError::internal)?))
 }
 
-async fn report(State(s): State<AppState>, dev: DeviceAuth, headers: HeaderMap, body: Option<Json<ReportInput>>) -> AppResult<Json<Value>> {
-    let input = body.map(|Json(b)| b).unwrap_or_default();
-    let state = match input.state {
-        Some(v) => {
-            let txt = serde_json::to_string(&v).map_err(AppError::internal)?;
-            crate::ensure!(txt.len() <= MAX_STATE_BYTES, "État trop volumineux (16 Ko max)");
-            Some(txt)
-        }
-        None => None,
-    };
+async fn report(State(s): State<AppState>, dev: DeviceAuth, headers: HeaderMap, body: Bytes) -> AppResult<Json<Value>> {
+    let state = report_state(&body)?;
 
     sqlx::query("UPDATE devices SET last_seen_at = ?, last_ip = ?, last_state = COALESCE(?, last_state) WHERE id = ?")
         .bind(now())
@@ -239,7 +261,7 @@ async fn report(State(s): State<AppState>, dev: DeviceAuth, headers: HeaderMap, 
             json!({ "id": id, "action": action, "payload": payload.and_then(|p| serde_json::from_str::<Value>(&p).ok()) })
         })
         .collect();
-    Ok(Json(json!({ "ok": true, "device": dev.name, "commands": commands })))
+    Ok(Json(json!({ "ok": true, "device": dev.name, "state_received": state.is_some(), "commands": commands })))
 }
 
 #[derive(Deserialize)]
@@ -338,10 +360,15 @@ struct HistoryQuery {
     hours: Option<i64>,
 }
 
+const HISTORY_SQL: &str = "SELECT state, created_at FROM (
+    SELECT id, state, created_at FROM device_states WHERE device_id = ? AND created_at >= ?
+    ORDER BY created_at DESC, id DESC LIMIT 5000
+) ORDER BY created_at, id";
+
 async fn history(State(s): State<AppState>, _u: CurrentUser, Path(id): Path<String>, Query(q): Query<HistoryQuery>) -> AppResult<Json<Vec<Value>>> {
     let since = now() - Duration::hours(q.hours.unwrap_or(24).clamp(1, 24 * 30));
     let rows: Vec<(String, DateTime<Utc>)> =
-        sqlx::query_as("SELECT state, created_at FROM device_states WHERE device_id = ? AND created_at >= ? ORDER BY created_at LIMIT 5000")
+        sqlx::query_as(HISTORY_SQL)
             .bind(&id)
             .bind(since)
             .fetch_all(&s.db)
@@ -473,4 +500,121 @@ async fn admin_delete(State(s): State<AppState>, AdminUser(a): AdminUser, Path(i
 /// Nettoyage : historique d'état > 30 jours.
 pub async fn cleanup(s: &AppState) {
     let _ = sqlx::query("DELETE FROM device_states WHERE created_at < ?").bind(now() - Duration::days(30)).execute(&s.db).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, extract::FromRequest, handler::Handler, http::Request};
+
+    fn decoded(body: &str) -> Value {
+        serde_json::from_str(&report_state(body.as_bytes()).unwrap().expect("un état reçu")).unwrap()
+    }
+
+    #[test]
+    fn flat_firmware_report_keeps_event_pump_state_and_uptime() {
+        let body = r#"{"device":"pompe-douche","event":"high_water","pump_on":true,"uptime_s":98765}"#;
+        assert_eq!(decoded(body), json!({
+            "device": "pompe-douche", "event": "high_water", "pump_on": true, "uptime_s": 98765,
+        }));
+    }
+
+    #[test]
+    fn wrapped_state_keeps_metadata_and_nested_values_win_collisions() {
+        let body = r#"{"device":"pompe-douche","event":"high_water","pump_on":false,"state":{"pump_on":true,"uptime_s":123,"water":{"high":true}}}"#;
+        assert_eq!(decoded(body), json!({
+            "device": "pompe-douche", "event": "high_water", "pump_on": true, "uptime_s": 123,
+            "water": { "high": true },
+        }));
+        assert_eq!(decoded(r#"{"state":{"poolTemp":24.5}}"#), json!({ "poolTemp": 24.5 }));
+    }
+
+    #[test]
+    fn legacy_wrapped_values_remain_supported_without_losing_metadata() {
+        for value in [json!([1, 2]), json!(false), json!(42), json!("ready")] {
+            assert_eq!(decoded(&json!({ "state": value }).to_string()), value);
+            let with_metadata = json!({ "device": "legacy", "event": "snapshot", "state": value });
+            assert_eq!(decoded(&with_metadata.to_string()), with_metadata);
+        }
+    }
+
+    #[test]
+    fn heartbeat_is_distinct_from_an_explicit_empty_state() {
+        for body in ["", "{}", r#"{"state":null}"#] {
+            assert!(report_state(body.as_bytes()).unwrap().is_none(), "{body}");
+        }
+        assert_eq!(decoded(r#"{"state":{}}"#), json!({}));
+        assert_eq!(decoded(r#"{"state":null,"device":"pompe-douche","event":"heartbeat"}"#), json!({
+            "device": "pompe-douche", "event": "heartbeat",
+        }));
+    }
+
+    #[test]
+    fn invalid_json_or_non_object_reports_are_bad_requests() {
+        for body in ["not json", "{", "[]", "null", "true", "123", "\"hello\"", " ", "{\"pump_on\":true} trailing"] {
+            let error = report_state(body.as_bytes()).unwrap_err();
+            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{body}");
+        }
+    }
+
+    fn request(body: impl Into<Body>, content_type: Option<&str>) -> Request<Body> {
+        let mut builder = Request::builder().method("POST").uri("/api/device/report");
+        if let Some(content_type) = content_type {
+            builder = builder.header("content-type", content_type);
+        }
+        builder.body(body.into()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn report_body_is_read_even_when_firmware_omits_json_content_type() {
+        for content_type in [None, Some("text/plain"), Some("application/json")] {
+            let bytes = Bytes::from_request(request(r#"{"event":"high_water","pump_on":true}"#, content_type), &()).await.unwrap();
+            let state: Value = serde_json::from_str(&report_state(&bytes).unwrap().unwrap()).unwrap();
+            assert_eq!(state, json!({ "event": "high_water", "pump_on": true }));
+        }
+        let bytes = Bytes::from_request(request("{broken", None), &()).await.unwrap();
+        assert_eq!(report_state(&bytes).unwrap_err().status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn report_size_is_bounded_before_parsing_even_without_content_type() {
+        let body = format!(r#"{{"x":"{}"}}"#, "x".repeat(MAX_STATE_BYTES - r#"{"x":""}"#.len()));
+        assert_eq!(body.len(), MAX_STATE_BYTES);
+        let bytes = Bytes::from_request(request(body.clone(), None), &()).await.unwrap();
+        assert!(report_state(&bytes).unwrap().is_some());
+        let too_large = format!("{body} ");
+        // Applique la vraie couche Axum : insérer le type public dans extensions ne suffit pas.
+        let handler = (|_body: Bytes| async { StatusCode::OK }).layer(DefaultBodyLimit::max(MAX_STATE_BYTES));
+        let response = handler.call(request(too_large.clone(), None), ()).await;
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(report_state(too_large.as_bytes()).unwrap_err().status, StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[tokio::test]
+    async fn history_keeps_latest_5000_states_in_chronological_order() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        for id in ["pump", "other"] {
+            sqlx::query("INSERT INTO devices (id, name, token_hash, token_prefix, created_at) VALUES (?1, ?1, ?1, ?1, ?2)")
+                .bind(id).bind("2026-12-01T00:00:00Z").execute(&db).await.unwrap();
+        }
+        let start = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z").unwrap().with_timezone(&Utc);
+        let mut transaction = db.begin().await.unwrap();
+        for sequence in 0..5003 {
+            // Deux mesures dans la même seconde : leur id départage aussi la limite et l'ordre.
+            sqlx::query("INSERT INTO device_states (device_id, state, created_at) VALUES (?, ?, ?)")
+                .bind("pump").bind(json!({ "sequence": sequence }).to_string()).bind(start + Duration::seconds(sequence / 2))
+                .execute(&mut *transaction).await.unwrap();
+        }
+        for (device_id, at) in [("other", start + Duration::days(1)), ("pump", start - Duration::days(1))] {
+            sqlx::query("INSERT INTO device_states (device_id, state, created_at) VALUES (?, ?, ?)")
+                .bind(device_id).bind(r#"{"sequence":99999}"#).bind(at).execute(&mut *transaction).await.unwrap();
+        }
+        transaction.commit().await.unwrap();
+        let rows: Vec<(String, DateTime<Utc>)> = sqlx::query_as(HISTORY_SQL).bind("pump").bind(start).fetch_all(&db).await.unwrap();
+        assert_eq!(rows.len(), 5000);
+        let sequences: Vec<i64> = rows.iter().map(|(state, _)| serde_json::from_str::<Value>(state).unwrap()["sequence"].as_i64().unwrap()).collect();
+        assert_eq!(sequences, (3..5003).collect::<Vec<_>>());
+        assert!(rows.windows(2).all(|pair| pair[0].1 <= pair[1].1));
+    }
 }

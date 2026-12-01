@@ -66,8 +66,10 @@ export default function House() {
 			<PageHeader title="Maison connectée" subtitle="Capteurs et équipements" />
 			{home.isPending && <Loading />}
 			{home.isError && <ErrorBox error={home.error} />}
+			{devices.isPending && <Loading label="Chargement des appareils…" />}
+			{devices.isError && <ErrorBox error={devices.error} retry={() => { void devices.refetch(); }} />}
 			{devices.data && devices.data.length > 0 && (
-				<div className="grid gap-3 sm:grid-cols-2 mb-4">
+				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 mb-4">
 					{devices.data.map((d) => (
 						<DeviceCard key={d.id} device={d} />
 					))}

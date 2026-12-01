@@ -5,7 +5,7 @@ import { del, get, patch, post } from '../../lib/api';
 import { DEVICE_KINDS, ago } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import type { Device, DeviceAction } from '../../lib/types';
-import { StateView } from '../../components/DeviceCard';
+import { DeviceReports, StateView } from '../../components/DeviceCard';
 import { useToast } from '../../components/toast';
 import { ErrorBox, Field, Loading, Modal } from '../../components/ui';
 
@@ -78,6 +78,7 @@ export default function DevicesTab() {
 								</span>
 							</div>
 							<StateView state={d.last_state} />
+							<DeviceReports deviceId={d.id} deviceName={d.name} />
 							<div className="flex flex-wrap gap-1">
 								{d.actions.map((a) => (
 									<span key={a.key} className="badge badge-outline badge-sm font-mono" title={a.payload ? JSON.stringify(a.payload) : undefined}>

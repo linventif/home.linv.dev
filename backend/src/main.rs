@@ -209,10 +209,6 @@ async fn log_requests(State(s): State<AppState>, req: Request, next: Next) -> Re
     let path = req.uri().path().to_string();
     let started = std::time::Instant::now();
     let res = next.run(req).await;
-    // Les rapports réguliers des appareils noieraient le journal : on ne garde que leurs erreurs.
-    if path == "/device/report" && res.status().is_success() {
-        return res;
-    }
     // Le jeton du flux ICS est dans l'URL : on ne le garde pas dans le journal.
     let path = if path.starts_with("/calendar/ics/") { "/calendar/ics/…".into() } else { path };
     s.log_request(state::RequestLogEntry {
