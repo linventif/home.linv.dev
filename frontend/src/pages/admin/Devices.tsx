@@ -59,10 +59,10 @@ export default function DevicesTab() {
 				</button>
 			</div>
 			{devices.data.length === 0 && <p className="text-sm text-base-content/50">Aucun appareil enregistré.</p>}
-			<div className="grid gap-3 md:grid-cols-2">
+			<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 				{devices.data.map((d) => (
-					<div key={d.id} className={`card bg-base-100 border border-base-300 ${d.disabled ? 'opacity-60' : ''}`}>
-						<div className="card-body p-4 gap-2">
+					<div key={d.id} className={`card min-w-0 bg-base-100 border border-base-300 ${d.disabled ? 'opacity-60' : ''}`}>
+						<div className="card-body min-w-0 p-4 gap-2">
 							<div className="flex items-start justify-between gap-2">
 								<div>
 									<div className="font-semibold">
