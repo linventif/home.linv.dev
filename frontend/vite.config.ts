@@ -20,6 +20,9 @@ export default defineConfig({
 				lang: 'fr',
 				start_url: '/',
 				scope: '/',
+				// Permet à Chrome de retrouver l'installation de Maison depuis un onglet du site.
+				related_applications: [{ platform: 'webapp', url: '/manifest.webmanifest', id: 'https://home.linv.dev/' }],
+				prefer_related_applications: false,
 				display: 'standalone',
 				orientation: 'portrait',
 				background_color: '#0f172a',

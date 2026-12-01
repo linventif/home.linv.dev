@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Copy, Download, Fingerprint, KeyRound, LayoutDashboard, Lock, LogOut, MonitorSmartphone, Plug, Trash2 } from 'lucide-react';
+import { CalendarDays, Copy, Fingerprint, KeyRound, LayoutDashboard, Lock, LogOut, MonitorSmartphone, Plug, Trash2 } from 'lucide-react';
 import { del, errorMessage, get, patch, post } from '../lib/api';
 import { COLORS, ago } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
-import { isStandalone, useInstallPrompt } from '../lib/install';
 import { deviceName, passkeysSupported, registerPasskey } from '../lib/passkey';
 import { CalendarsModal } from '../components/CalendarsModal';
 import { ProfilePhotoActions } from '../components/ProfilePhotoActions';
 import { PushPreferences } from '../components/PushPreferences';
+import { InstallPrompt } from '../components/InstallPrompt';
 import { useToast } from '../components/toast';
 import { Avatar, ColorPicker, Field, Modal, PageHeader } from '../components/ui';
 import { disablePush } from '../lib/push';
@@ -49,7 +49,6 @@ export default function Profile() {
 	const me = useMe().data!;
 	const qc = useQueryClient();
 	const toast = useToast();
-	const { canInstall, install } = useInstallPrompt();
 	const [name, setName] = useState(me.name);
 	const [calendars, setCalendars] = useState(false);
 	const [pwOpen, setPwOpen] = useState(false);
@@ -118,24 +117,7 @@ export default function Profile() {
 				</div>
 			</div>
 
-			{(canInstall || !isStandalone()) && (
-				<div className="card bg-primary text-primary-content">
-					<div className="card-body p-4 gap-2">
-						<h2 className="font-semibold flex items-center gap-2">
-							<Download size={18} /> Installer l'appli sur ton téléphone
-						</h2>
-						{canInstall ? (
-							<button className="btn btn-sm bg-white text-primary border-0 self-start" onClick={install}>
-								Installer
-							</button>
-						) : (
-							<p className="text-sm opacity-90">
-								Sur Android avec Chrome : menu ⋮ → <b>Installer l'application</b> (ou « Ajouter à l'écran d'accueil »).
-							</p>
-						)}
-					</div>
-				</div>
-			)}
+			<InstallPrompt />
 
 			<PushPreferences />
 

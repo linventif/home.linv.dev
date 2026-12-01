@@ -10,6 +10,7 @@ import type { Dashboard, Issue } from '../lib/types';
 import { CarCard } from '../components/CarCard';
 import { EventModal } from '../components/EventModal';
 import { PushPrompt } from '../components/PushPrompt';
+import { InstallPrompt } from '../components/InstallPrompt';
 import { Avatar, ErrorBox, Loading } from '../components/ui';
 import { IssueFormModal, IssueRow } from './Issues';
 import { NoteCard } from './Notes';
@@ -83,6 +84,7 @@ export default function Home() {
 			</div>
 
 			<IssueSection issues={priorityIssues} />
+			<InstallPrompt autoOpen />
 			<PushPrompt />
 
 			<div className="grid grid-cols-2 gap-2">
