@@ -18,7 +18,7 @@ export function PhotoPicker({ files, onChange, max = 6 }: { files: File[]; onCha
 
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="flex gap-2">
+			<div className="flex flex-wrap gap-2">
 				<input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
 				<input ref={gallery} type="file" accept="image/*" multiple className="hidden" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
 				<button type="button" className="btn btn-sm btn-soft" onClick={() => camera.current?.click()} disabled={files.length >= max}>

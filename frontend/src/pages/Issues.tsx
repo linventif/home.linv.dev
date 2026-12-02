@@ -146,22 +146,6 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 
 	return (
 		<Modal open onClose={onClose} title="Signaler un problème">
-			<div className="flex flex-wrap gap-1.5 mb-3">
-				{PRESETS.map((p) => (
-					<button
-						key={p.title}
-						type="button"
-						className={`btn btn-xs rounded-full ${title === p.title ? 'btn-primary' : 'btn-soft'}`}
-						onClick={() => {
-							setTitle(p.title);
-							setCategory(p.category);
-							setLocation(p.location ?? '');
-						}}
-					>
-						{ISSUE_CATEGORIES[p.category]?.emoji} {p.title}
-					</button>
-				))}
-			</div>
 			<form
 				className="flex flex-col gap-1"
 				onSubmit={(e) => {
@@ -169,6 +153,36 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 					create.mutate();
 				}}
 			>
+				<Field label="Photos du problème">
+					<div className="rounded-box border-2 border-dashed border-primary/40 bg-primary/5 p-4">
+						{photos.length === 0 && (
+							<div className="flex items-start gap-3 mb-3">
+								<Camera size={28} className="shrink-0 text-primary" aria-hidden="true" />
+								<div>
+									<p className="text-base font-semibold">Ajoute une photo du problème</p>
+									<p className="text-sm text-base-content/70">Une photo aide à comprendre ce qu’il faut faire ou réparer.</p>
+								</div>
+							</div>
+						)}
+						<PhotoPicker files={photos} onChange={setPhotos} />
+					</div>
+				</Field>
+				<div className="flex flex-wrap gap-1.5 my-3">
+					{PRESETS.map((p) => (
+						<button
+							key={p.title}
+							type="button"
+							className={`btn btn-xs rounded-full ${title === p.title ? 'btn-primary' : 'btn-soft'}`}
+							onClick={() => {
+								setTitle(p.title);
+								setCategory(p.category);
+								setLocation(p.location ?? '');
+							}}
+						>
+							{ISSUE_CATEGORIES[p.category]?.emoji} {p.title}
+						</button>
+					))}
+				</div>
 				<Field label="Quel est le problème ?">
 					<input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Décris en quelques mots" />
 				</Field>
@@ -209,9 +223,6 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 				</div>
 				<Field label="Détails (facultatif)">
 					<textarea className="textarea w-full" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
-				</Field>
-				<Field label="Photos (facultatif)">
-					<PhotoPicker files={photos} onChange={setPhotos} />
 				</Field>
 				<button className="btn btn-primary mt-4" disabled={create.isPending}>
 					{create.isPending && <span className="loading loading-spinner loading-sm" />} {create.isPending && photos.length ? 'Envoi des photos…' : 'Signaler'}
