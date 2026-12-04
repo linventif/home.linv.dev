@@ -8,6 +8,8 @@ import { LockScreen, PasskeyRequired } from './components/SecurityGates';
 import Login from './pages/Login';
 import Home from './pages/Home';
 import Cars from './pages/Cars';
+import Chores from './pages/Chores';
+import Rules from './pages/Rules';
 import CarDetail from './pages/CarDetail';
 import Agenda from './pages/Agenda';
 import Notes from './pages/Notes';
@@ -49,6 +51,8 @@ export default function App() {
 				<Route path="cars" element={can('cars', <Cars />)} />
 				<Route path="cars/:id" element={can('cars', <CarDetail />)} />
 				<Route path="agenda" element={can('agenda', <Agenda />)} />
+				<Route path="chores" element={can('chores', <Chores />)} />
+				<Route path="rules" element={can('rules', <Rules />)} />
 				<Route path="notes" element={can('notes', <Notes />)} />
 				<Route path="issues" element={can('issues', <Issues />)} />
 				<Route path="issues/:id" element={can('issues', <IssueDetail />)} />

@@ -16,6 +16,12 @@ bord admin / debug pour PC.
   réservation de voiture (motif, priorité, transports, notes…). Horaires par quarts d'heure.
 - **Liste de courses partagée** : ajout rapide (« 2 lait »), rayon deviné d'après l'historique, suggestions,
   cases à cocher en magasin, synchro en direct.
+- **Tâches récurrentes** : tâches dues sur l'accueil, validation en un geste, auteur de la dernière
+  validation et annulation en cas d'erreur. Fréquence en jours, semaines ou mois, heure et responsable
+  facultatifs, mise en pause et historique. Accès par **Plus → Tâches**.
+- **Règles de la maison** : règles partagées classées par thème dans **Plus → Règles**. La règle
+  « Se garer systématiquement en marche arrière » est ajoutée au départ ; les règles des voitures
+  sont rappelées au retour, sans case de confirmation supplémentaire.
 - **Notes communes** : notes libres et listes à cocher, épinglables sur l'accueil.
 - **Partage** : textes, liens et photos à se passer (bouton « Copier », Ctrl+V d'une image, photos réduites
   avant l'envoi).
@@ -88,6 +94,8 @@ d'API).
 | Voitures       | `GET/POST /cars`, `POST /cars/{id}/take`, `POST /cars/{id}/reserve`, `POST /trips/{id}/start`, `/return`, `/cancel`, `GET /trips?from&to` |
 | Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
 | Notes          | `GET/POST /notes`, `PATCH/DELETE /notes/{id}`                                                                       |
+| Tâches         | `GET/POST /chores`, `GET/PATCH/DELETE /chores/{id}`, `POST /chores/{id}/complete`, `/undo`, `GET /chores/{id}/history` |
+| Règles         | `GET/POST /rules[?category]`, `GET/PATCH/DELETE /rules/{id}`                                                         |
 | Signalements   | `GET/POST /issues`, `PATCH/DELETE /issues/{id}`, `POST /issues/{id}/comments`, `POST /issues/{id}/photos` (multipart `file`), `GET/DELETE /issues/photos/{id}` |
 | Inventaire     | `GET/POST /inventory`, `PATCH/DELETE /inventory/{id}` (`adjust` : ±n), `POST /inventory/{id}/to-shopping` |
 | Coffre         | `GET/POST /vault`, `PATCH/DELETE /vault/{id}`, `GET /vault/{id}/secret` (vérification récente) ; `POST /auth/verify/start` + `/finish` |
@@ -130,6 +138,18 @@ Les réservations remplacées conservent leur motif d'annulation et le lien vers
 `GET /trips/{id}` expose leur fiche, y compris après annulation. Les notifications personnelles sont
 conservées via `GET /car-notifications` et acquittées par `POST /car-notifications/{id}/read`, même
 quand le téléphone n'est pas abonné au Web Push. Le flux ICS inclut aussi motif, priorité et notes.
+
+Les tâches utilisent les dates du fuseau de la maison (`TZ_NAME`, Europe/Paris par défaut).
+`GET /chores` renvoie `{today, chores}`. La fréquence vaut `daily`, `weekly` ou `monthly`, avec
+`interval` de 1 à 365 et une date d'ancrage `start_date`. `due_time` est un repère facultatif, sans
+notification automatique ; `assigned_to` peut rester vide pour une tâche commune.
+
+La validation envoie `{due_date: next_due}` et avance à la première échéance après aujourd'hui,
+sans accumuler toutes les répétitions manquées. Le calendrier reste ancré : une tâche mensuelle du
+31 janvier revient au dernier jour de février puis au 31 mars. Un double clic n'avance jamais deux fois.
+`/undo` accepte `{completion_id}` pour annuler la dernière validation, le jour même, par son auteur ou
+un admin, tant que le calendrier n'a pas été modifié. L'historique des autres validations reste conservé.
+Les accès `chores` et `rules` se règlent séparément pour le groupe étendu dans Admin → Réglages.
 
 ## Appareils connectés
 

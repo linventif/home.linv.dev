@@ -6,7 +6,7 @@
 
 use crate::{error::AppResult, state::AppState};
 
-pub const FEATURES: &[&str] = &["cars", "agenda", "shopping", "inventory", "notes", "issues", "share", "vault", "house"];
+pub const FEATURES: &[&str] = &["cars", "agenda", "chores", "rules", "shopping", "inventory", "notes", "issues", "share", "vault", "house"];
 pub const DEFAULT_EXTENDED: &[&str] = &["agenda", "shopping", "notes", "issues", "share"];
 
 /// Section d'une route d'API (premier segment du chemin, avec ou sans le préfixe /api).
@@ -17,6 +17,8 @@ pub fn feature_for_path(path: &str) -> Option<&'static str> {
     Some(match first {
         "cars" | "trips" | "car-reasons" | "car-notifications" => "cars",
         "events" | "calendar" => "agenda",
+        "chores" => "chores",
+        "rules" => "rules",
         "shopping" => "shopping",
         "inventory" => "inventory",
         "notes" => "notes",
@@ -33,6 +35,8 @@ pub fn feature_for_activity(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "car" => "cars",
         "event" => "agenda",
+        "chore" => "chores",
+        "rule" => "rules",
         "shopping" => "shopping",
         "note" => "notes",
         "issue" => "issues",
@@ -66,6 +70,10 @@ mod tests {
         assert_eq!(feature_for_path("/api/car-reasons/work"), Some("cars"));
         assert_eq!(feature_for_path("/car-notifications/123/read"), Some("cars"));
         assert_eq!(feature_for_path("/calendar/feeds"), Some("agenda"));
+        assert_eq!(feature_for_path("/api/chores/123/complete"), Some("chores"));
+        assert_eq!(feature_for_path("/api/rules/parking-reverse"), Some("rules"));
+        assert_eq!(feature_for_activity("chore"), Some("chores"));
+        assert_eq!(feature_for_activity("rule"), Some("rules"));
         assert_eq!(feature_for_path("/api/vault/x/secret"), Some("vault"));
         assert_eq!(feature_for_path("/devices"), Some("house"));
         assert_eq!(feature_for_path("/api/dashboard"), None);

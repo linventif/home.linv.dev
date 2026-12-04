@@ -9,6 +9,7 @@ import { useMe } from '../lib/hooks';
 import type { Dashboard, Issue, Occurrence } from '../lib/types';
 import { CarCard } from '../components/CarCard';
 import { CarNotifications } from '../components/CarNotifications';
+import { TodayChores } from '../components/TodayChores';
 import { EventModal } from '../components/EventModal';
 import { PushPrompt } from '../components/PushPrompt';
 import { InstallPrompt } from '../components/InstallPrompt';
@@ -84,6 +85,7 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 	if (dash.isError) return <ErrorBox error={dash.error} retry={() => dash.refetch()} />;
 	const d = dash.data;
 	const firstName = me.name.split(' ')[0];
+	const can = (feature: string) => me.features.includes(feature);
 	const priorityIssues = d.open_issues.filter((i) => i.assigned_to === null || i.assigned_to === me.id);
 	const otherIssues = d.open_issues.filter((i) => i.assigned_to !== null && i.assigned_to !== me.id);
 
@@ -94,25 +96,26 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 					{greeting()} {firstName} 👋
 				</h1>
 				<p className="text-base-content/60 text-sm">
-					{activeAlertCount > 0 ? `${activeAlertCount} alerte${activeAlertCount > 1 ? 's' : ''} à vérifier.` : d.open_issues.length === 0 ? 'Rien à signaler à la maison.' : `${d.open_issues.length} chose${d.open_issues.length > 1 ? 's' : ''} à faire à la maison.`}
+					{activeAlertCount > 0 ? `${activeAlertCount} alerte${activeAlertCount > 1 ? 's' : ''} à vérifier.` : d.open_issues.length === 0 ? 'Le point sur la maison aujourd’hui.' : `${d.open_issues.length} chose${d.open_issues.length > 1 ? 's' : ''} à faire à la maison.`}
 				</p>
 			</div>
 
+			<TodayChores />
 			<CarNotifications />
 			<IssueSection issues={priorityIssues} />
 			{allowInstallPopup && <InstallPrompt autoOpen />}
 			<PushPrompt />
 
-			<div className="grid grid-cols-2 gap-2">
-				<button className="btn btn-soft btn-primary h-auto py-3 flex-col gap-1" onClick={() => setAddingEvent(true)}>
+			{(can('agenda') || can('issues')) && <div className={`grid gap-2 ${can('agenda') && can('issues') ? 'grid-cols-2' : 'grid-cols-1'}`}>
+				{can('agenda') && <button className="btn btn-soft btn-primary h-auto py-3 flex-col gap-1" onClick={() => setAddingEvent(true)}>
 					<CalendarPlus size={22} /> Ajouter à l'agenda
-				</button>
-				<button className="btn btn-soft btn-warning h-auto py-3 flex-col gap-1" onClick={() => setReporting(true)}>
+				</button>}
+				{can('issues') && <button className="btn btn-soft btn-warning h-auto py-3 flex-col gap-1" onClick={() => setReporting(true)}>
 					<TriangleAlert size={22} /> Signaler un souci
-				</button>
-			</div>
+				</button>}
+			</div>}
 
-			<Link to="/shopping" className="flex items-center gap-3 rounded-box bg-base-100 border border-base-300 p-3 hover:border-primary transition">
+			{can('shopping') && <Link to="/shopping" className="flex items-center gap-3 rounded-box bg-base-100 border border-base-300 p-3 hover:border-primary transition">
 				<div className="w-10 h-10 rounded-xl grid place-items-center bg-secondary/15 text-secondary shrink-0">
 					<ShoppingCart size={20} />
 				</div>
@@ -123,7 +126,7 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 					{d.shopping.length > 0 && <div className="text-xs text-base-content/60 truncate">{d.shopping.slice(0, 8).join(', ')}</div>}
 				</div>
 				<ChevronRight size={18} className="opacity-50" />
-			</Link>
+			</Link>}
 
 			{(d.expiring.length > 0 || d.low_stock.length > 0) && (
 				<Link to="/inventory" className="rounded-box bg-base-100 border border-warning/50 p-3 hover:border-warning transition flex flex-col gap-1.5">
@@ -151,7 +154,7 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 				</Section>
 			)}
 
-			<Section title="Aujourd'hui & demain" to="/agenda">
+			{can('agenda') && <Section title="Aujourd'hui & demain" to="/agenda">
 				{d.events.length === 0 ? (
 					<p className="text-sm text-base-content/50">Rien dans l'agenda.</p>
 				) : (
@@ -172,7 +175,7 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 						))}
 					</ul>
 				)}
-			</Section>
+			</Section>}
 
 			<IssueSection issues={otherIssues} title={priorityIssues.length ? 'Autres signalements' : 'À faire à la maison'} />
 

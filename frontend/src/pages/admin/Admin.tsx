@@ -544,6 +544,8 @@ const FEATURE_LABELS: Record<string, string> = {
 	share: '📋 Partage rapide',
 	vault: '🗝️ Coffre (seulement les éléments marqués « étendu »)',
 	house: '🏊 Maison connectée',
+	chores: '✅ Tâches récurrentes',
+	rules: '📖 Règles de la maison',
 };
 
 function SettingsTab() {

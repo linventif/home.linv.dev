@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import {
 	CalendarDays,
+	BookOpen,
+	ListChecks,
 	Car,
 	ClipboardList,
 	Ellipsis,
@@ -31,6 +33,8 @@ const DOCK: Item[] = [
 ];
 
 const MORE: Item[] = [
+	{ to: '/chores', label: 'Tâches', icon: ListChecks, feature: 'chores' },
+	{ to: '/rules', label: 'Règles', icon: BookOpen, feature: 'rules' },
 	{ to: '/issues', label: 'Signaler', icon: TriangleAlert, feature: 'issues' },
 	{ to: '/inventory', label: 'Inventaire', icon: Package, feature: 'inventory' },
 	{ to: '/notes', label: 'Notes', icon: NotebookPen, feature: 'notes' },
@@ -44,6 +48,8 @@ const SIDEBAR: Item[] = [
 	{ to: '/', label: 'Accueil', icon: Home, end: true },
 	{ to: '/cars', label: 'Voitures', icon: Car, feature: 'cars' },
 	{ to: '/agenda', label: 'Agenda', icon: CalendarDays, feature: 'agenda' },
+	{ to: '/chores', label: 'Tâches', icon: ListChecks, feature: 'chores' },
+	{ to: '/rules', label: 'Règles', icon: BookOpen, feature: 'rules' },
 	{ to: '/shopping', label: 'Courses', icon: ShoppingCart, feature: 'shopping' },
 	{ to: '/inventory', label: 'Inventaire', icon: Package, feature: 'inventory' },
 	{ to: '/notes', label: 'Notes', icon: NotebookPen, feature: 'notes' },
@@ -74,7 +80,7 @@ export default function Layout({ me }: { me: Me }) {
 	return (
 		<div className="min-h-dvh bg-base-200 lg:flex">
 			{/* Menu latéral (PC) */}
-			<aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-base-100 border-r border-base-300 h-dvh sticky top-0 p-4 gap-2">
+			<aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-base-100 border-r border-base-300 h-dvh sticky top-0 p-4 gap-2 overflow-y-auto">
 				<div className="flex items-center gap-2 px-2 py-3 text-xl font-bold">
 					<House className="text-primary" /> Maison
 				</div>

@@ -13,7 +13,7 @@ export interface Me {
 	group: 'family' | 'extended';
 	relation: string | null;
 	avatar_at: string | null;
-	/** Sections accessibles : cars, agenda, shopping, inventory, notes, issues, share, vault, house. */
+	/** Sections accessibles : cars, agenda, shopping, inventory, notes, issues, share, vault, house, chores, rules. */
 	features: string[];
 	locked: boolean;
 	must_add_passkey: boolean;
@@ -29,6 +29,52 @@ export interface Member {
 	group: 'family' | 'extended';
 	relation: string | null;
 	avatar_at: string | null;
+}
+
+export type ChoreFrequency = 'daily' | 'weekly' | 'monthly';
+
+export interface ChoreCompletion {
+	id: string;
+	due_date: string;
+	completed_at: string;
+	user_id: string | null;
+	user_name: string | null;
+}
+
+export interface Chore {
+	id: string;
+	title: string;
+	description: string | null;
+	frequency: ChoreFrequency;
+	interval: number;
+	start_date: string;
+	next_due: string;
+	due_time: string | null;
+	assigned_to: string | null;
+	assigned_to_name: string | null;
+	assigned_to_color: string | null;
+	paused: boolean;
+	last_completion: ChoreCompletion | null;
+	completed_today: boolean;
+	undo_available: boolean;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface ChoreList {
+	today: string;
+	chores: Chore[];
+}
+
+export interface HouseRule {
+	id: string;
+	title: string;
+	body: string;
+	category: 'house' | 'cars' | 'animals' | 'other';
+	created_by_name: string | null;
+	updated_by_name: string | null;
+	created_at: string;
+	updated_at: string;
 }
 
 export interface Car {

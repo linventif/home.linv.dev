@@ -4,6 +4,7 @@ pub mod auth;
 pub mod calendar;
 pub mod clips;
 pub mod cars;
+pub mod chores;
 pub mod dashboard;
 pub mod devices;
 pub mod home;
@@ -13,6 +14,7 @@ pub mod issues;
 pub mod notes;
 pub mod photos;
 pub mod push;
+pub mod rules;
 pub mod shopping;
 pub mod vault;
 
@@ -29,6 +31,8 @@ pub fn api_router() -> Router<AppState> {
         .nest("/admin", admin::router().merge(devices::admin_router()))
         .merge(dashboard::router())
         .merge(cars::router())
+        .merge(chores::router())
+        .merge(rules::router())
         .merge(calendar::router())
         .merge(calendar::public_router())
         .merge(notes::router())

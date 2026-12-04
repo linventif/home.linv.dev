@@ -12,6 +12,7 @@ import { Avatar, Field, Modal } from './ui';
 import { DateTimeInput } from './DateTimeInput';
 import { CarEnergyStatus } from './CarEnergyStatus';
 import { CarTripFields } from './CarTripFields';
+import { CarRulesReminder } from './CarRulesReminder';
 import { TripModal } from './TripModal';
 
 const CAR_KEYS = [['cars'], ['car'], ['dashboard'], ['trips'], ['trip'], ['car-notifications'], ['activity']];
@@ -224,6 +225,7 @@ function ReturnModal({ onClose, trip, mileage, isElectric }: { onClose: () => vo
 	);
 	return (
 		<Modal open onClose={onClose} title={`Rendre la ${trip.car_name}`}>
+			<CarRulesReminder />
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
