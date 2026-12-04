@@ -6,8 +6,9 @@ import { CalendarPlus, ChevronRight, ShoppingCart, TriangleAlert } from 'lucide-
 import { get } from '../lib/api';
 import { EVENT_CATEGORIES, ago, dayLabel, range } from '../lib/format';
 import { useMe } from '../lib/hooks';
-import type { Dashboard, Issue } from '../lib/types';
+import type { Dashboard, Issue, Occurrence } from '../lib/types';
 import { CarCard } from '../components/CarCard';
+import { CarNotifications } from '../components/CarNotifications';
 import { EventModal } from '../components/EventModal';
 import { PushPrompt } from '../components/PushPrompt';
 import { InstallPrompt } from '../components/InstallPrompt';
@@ -77,6 +78,7 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 	});
 	const [reporting, setReporting] = useState(false);
 	const [addingEvent, setAddingEvent] = useState(false);
+	const [viewingEvent, setViewingEvent] = useState<Occurrence | null>(null);
 
 	if (dash.isPending) return <Loading />;
 	if (dash.isError) return <ErrorBox error={dash.error} retry={() => dash.refetch()} />;
@@ -96,6 +98,7 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 				</p>
 			</div>
 
+			<CarNotifications />
 			<IssueSection issues={priorityIssues} />
 			{allowInstallPopup && <InstallPrompt autoOpen />}
 			<PushPrompt />
@@ -156,14 +159,14 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 						{d.events.slice(0, 8).map((o) => (
 							<li key={o.key} className="list-row items-center py-2.5">
 								<div className="w-1 self-stretch rounded-full" style={{ backgroundColor: o.user_color }} />
-								<div className="min-w-0">
-									<div className="font-medium truncate">
+								<button className="min-w-0 text-left rounded-lg hover:bg-base-200 focus-visible:outline focus-visible:outline-primary" onClick={() => setViewingEvent(o)} aria-label={`Voir les détails de ${o.title}`}>
+									<span className="block font-medium truncate">
 										{EVENT_CATEGORIES[o.category]?.emoji} {o.title}
-									</div>
-									<div className="text-xs text-base-content/60">
+									</span>
+									<span className="block text-xs text-base-content/60">
 										<span className="capitalize">{dayLabel(o.occurrence_start)}</span> · {range(o.occurrence_start, o.occurrence_end, o.all_day)}
-									</div>
-								</div>
+									</span>
+								</button>
 								<Avatar userId={o.user_id} name={o.user_name} color={o.user_color} size="xs" />
 							</li>
 						))}
@@ -201,6 +204,7 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 
 			{reporting && <IssueFormModal onClose={() => setReporting(false)} />}
 			{addingEvent && <EventModal occurrence={null} defaultDay={null} onClose={() => setAddingEvent(false)} />}
+			{viewingEvent && <EventModal occurrence={viewingEvent} defaultDay={null} onClose={() => setViewingEvent(null)} />}
 		</div>
 	);
 }

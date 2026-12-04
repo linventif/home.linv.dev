@@ -36,6 +36,7 @@ export interface Car {
 	name: string;
 	plate: string | null;
 	color: string;
+	is_electric: boolean;
 	seats: number | null;
 	mileage: number | null;
 	notes: string | null;
@@ -45,6 +46,22 @@ export interface Car {
 }
 
 export type TripStatus = 'planned' | 'ongoing' | 'done' | 'cancelled';
+export type ChargeStatus = 'needs_charge' | 'charging' | 'level';
+
+export interface CarTripReason {
+	id: string;
+	label: string;
+	priority: Priority;
+}
+
+export interface CarNotification {
+	id: string;
+	trip_id: string;
+	title: string;
+	body: string;
+	created_at: string;
+	read_at: string | null;
+}
 
 export interface Trip {
 	id: string;
@@ -58,11 +75,22 @@ export interface Trip {
 	start_at: string;
 	end_at: string | null;
 	returned_at: string | null;
+	created_at: string;
 	destination: string | null;
 	note: string | null;
+	reason_id: string | null;
+	reason: string | null;
+	priority: Priority;
+	public_transport_impossible: boolean;
+	cancellation_reason: string | null;
+	superseded_by: string | null;
 	km_start: number | null;
 	km_end: number | null;
 	fuel_low: boolean;
+	charge_status: ChargeStatus | null;
+	battery_percent: number | null;
+	fuel_full: boolean | null;
+	fuel_percent: number | null;
 }
 
 export interface CarWithStatus extends Car {

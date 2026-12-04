@@ -4,10 +4,16 @@ Appli de gestion de la maison, pensée pour le téléphone (PWA installable sur 
 bord admin / debug pour PC.
 
 - **Voitures** : qui a pris quelle voiture, retour prévu, réservations avec détection des conflits,
-  kilométrage, « il faut faire le plein », photo de chaque voiture.
+  kilométrage, motorisation électrique ou thermique et photo de chaque voiture. Au retour :
+  « À charger », « En charge » ou pourcentage de batterie pour une électrique ; plein fait ou niveau
+  de carburant restant pour une thermique. Motif obligatoire à la prise et à la réservation, priorité
+  par motif réglable par l'admin, case « Transports en commun impossibles » et résolution automatique
+  des conflits. Les personnes dont la réservation est remplacée sont averties dans l'appli et par push
+  si activé. Le dernier état et l'historique restent consultables.
 - **Agenda commun** : les emplois du temps de chacun (récurrences, événements privés « Occupé »),
   import des agendas externes (lien ICS Google / Outlook / Pronote…) et abonnement ICS pour voir l'agenda
-  de la maison dans le calendrier du téléphone. Horaires de l'agenda et des voitures par quarts d'heure.
+  de la maison dans le calendrier du téléphone. Un clic ouvre les détails d'un événement ou d'une
+  réservation de voiture (motif, priorité, transports, notes…). Horaires par quarts d'heure.
 - **Liste de courses partagée** : ajout rapide (« 2 lait »), rayon deviné d'après l'historique, suggestions,
   cases à cocher en magasin, synchro en direct.
 - **Notes communes** : notes libres et listes à cocher, épinglables sur l'accueil.
@@ -97,6 +103,33 @@ Exemple (domotique) : savoir si la Clio est dispo.
 ```bash
 curl -s -H "Authorization: Bearer $HUB_TOKEN" https://home.linv.dev/api/cars | jq '.[] | {name, sortie: (.current != null)}'
 ```
+
+La création et la modification d'une voiture acceptent `is_electric` (booléen, `false` par défaut).
+Le retour d'un trajet exige l'état de batterie ou de carburant correspondant :
+
+- Électrique : `charge_status` vaut `needs_charge`, `charging` ou `level`. Seul `level` exige
+  `battery_percent`, un entier de 0 à 100.
+- Thermique : `fuel_full` vaut `true` si le plein a été fait, sinon `false` avec `fuel_percent`,
+  un entier de 0 à 100.
+
+Les champs de l'autre motorisation restent absents ou `null`. Les anciens trajets conservent leurs
+informations sans inventer de niveau de batterie ou de carburant.
+
+La prise et la réservation d'une voiture exigent un `reason_id` parmi `GET /car-reasons`.
+Avec le motif `other`, `reason` précise le motif libre (160 caractères maximum).
+`public_transport_impossible` indique l'absence de solution en transports en commun. La priorité est
+calculée par le serveur d'après le motif ; l'admin la règle dans **Voitures → Motifs et priorités**.
+
+Une demande remplace les réservations concurrentes uniquement si elle les surpasse toutes : priorité
+haute, normale, puis faible ; à priorité égale, impossibilité de transports en commun ; à égalité
+complète, réservation existante conservée. Un trajet déjà en cours reste protégé. Une demande refusée
+renvoie HTTP 409 avec l'explication, sans modifier les réservations existantes. `force` ne permet plus
+de contourner cette règle.
+
+Les réservations remplacées conservent leur motif d'annulation et le lien vers la réservation retenue.
+`GET /trips/{id}` expose leur fiche, y compris après annulation. Les notifications personnelles sont
+conservées via `GET /car-notifications` et acquittées par `POST /car-notifications/{id}/read`, même
+quand le téléphone n'est pas abonné au Web Push. Le flux ICS inclut aussi motif, priorité et notes.
 
 ## Appareils connectés
 

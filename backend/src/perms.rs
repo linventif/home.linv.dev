@@ -15,7 +15,7 @@ pub fn feature_for_path(path: &str) -> Option<&'static str> {
     let p = path.strip_prefix("/api").unwrap_or(path);
     let first = p.trim_start_matches('/').split('/').next().unwrap_or("");
     Some(match first {
-        "cars" | "trips" => "cars",
+        "cars" | "trips" | "car-reasons" | "car-notifications" => "cars",
         "events" | "calendar" => "agenda",
         "shopping" => "shopping",
         "inventory" => "inventory",
@@ -63,6 +63,8 @@ mod tests {
     fn paths() {
         assert_eq!(feature_for_path("/api/cars/123/take"), Some("cars"));
         assert_eq!(feature_for_path("/trips"), Some("cars"));
+        assert_eq!(feature_for_path("/api/car-reasons/work"), Some("cars"));
+        assert_eq!(feature_for_path("/car-notifications/123/read"), Some("cars"));
         assert_eq!(feature_for_path("/calendar/feeds"), Some("agenda"));
         assert_eq!(feature_for_path("/api/vault/x/secret"), Some("vault"));
         assert_eq!(feature_for_path("/devices"), Some("house"));

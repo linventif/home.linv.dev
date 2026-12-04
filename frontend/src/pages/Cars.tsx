@@ -1,18 +1,31 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { Settings2, Trash2 } from 'lucide-react';
 import { del, errorMessage, get, patch, post } from '../lib/api';
 import { COLORS } from '../lib/format';
-import { useAction } from '../lib/hooks';
+import { useAction, useMe } from '../lib/hooks';
 import { toJpeg, uploadJpeg } from '../lib/image';
 import type { Car, CarWithStatus } from '../lib/types';
 import { CarCard } from '../components/CarCard';
+import { CarReasonsModal } from '../components/CarReasonsModal';
+import { CarNotifications } from '../components/CarNotifications';
+import { TripModal } from '../components/TripModal';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { ColorPicker, Empty, ErrorBox, Fab, Field, Loading, Modal, PageHeader } from '../components/ui';
 
 export default function Cars() {
+	const me = useMe().data!;
+	const [searchParams, setSearchParams] = useSearchParams();
+	const selectedTrip = searchParams.get('trip');
 	const cars = useQuery({ queryKey: ['cars'], queryFn: () => get<CarWithStatus[]>('/cars'), refetchInterval: 60_000 });
 	const [adding, setAdding] = useState(false);
+	const [reasons, setReasons] = useState(false);
+	const closeTrip = () => setSearchParams((current) => {
+		const next = new URLSearchParams(current);
+		next.delete('trip');
+		return next;
+	}, { replace: true });
 
 	const out = cars.data?.filter((c) => c.current).length ?? 0;
 	return (
@@ -20,7 +33,9 @@ export default function Cars() {
 			<PageHeader
 				title="Voitures"
 				subtitle={cars.data && (out === 0 ? 'Toutes les voitures sont là' : `${out} voiture${out > 1 ? 's' : ''} sortie${out > 1 ? 's' : ''}`)}
+				action={me.role === 'admin' && <button className="btn btn-ghost btn-sm" onClick={() => setReasons(true)}><Settings2 size={16} /><span className="hidden sm:inline">Motifs et priorités</span><span className="sm:hidden">Priorités</span></button>}
 			/>
+			<CarNotifications />
 			{cars.isPending && <Loading />}
 			{cars.isError && <ErrorBox error={cars.error} retry={() => cars.refetch()} />}
 			{cars.data?.length === 0 && (
@@ -35,6 +50,8 @@ export default function Cars() {
 			</div>
 			<Fab onClick={() => setAdding(true)} label="Ajouter une voiture" />
 			{adding && <CarFormModal open onClose={() => setAdding(false)} />}
+			{reasons && <CarReasonsModal onClose={() => setReasons(false)} />}
+			{selectedTrip && <TripModal tripId={selectedTrip} onClose={closeTrip} />}
 		</>
 	);
 }
@@ -44,6 +61,7 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 	const [name, setName] = useState(car?.name ?? '');
 	const [plate, setPlate] = useState(car?.plate ?? '');
 	const [color, setColor] = useState(car?.color ?? COLORS[0]!);
+	const [isElectric, setIsElectric] = useState(car?.is_electric ?? false);
 	const [mileage, setMileage] = useState(car?.mileage?.toString() ?? '');
 	const [seats, setSeats] = useState(car?.seats?.toString() ?? '');
 	const [notes, setNotes] = useState(car?.notes ?? '');
@@ -58,6 +76,7 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 				name,
 				plate,
 				color,
+				is_electric: isElectric,
 				mileage: mileage ? Number(mileage) : null,
 				seats: seats ? Number(seats) : null,
 				notes,
@@ -87,6 +106,12 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 			>
 				<Field label="Nom">
 					<input className="input w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Clio, la Twingo de Léa…" required autoFocus />
+				</Field>
+				<Field label="Motorisation">
+					<select className="select w-full" aria-label="Motorisation" value={isElectric ? 'electric' : 'fuel'} onChange={(e) => setIsElectric(e.target.value === 'electric')}>
+						<option value="fuel">Thermique (carburant)</option>
+						<option value="electric">Électrique</option>
+					</select>
 				</Field>
 				<Field label="Photo de la voiture">
 					{car?.photo_at && !removePhoto && photo.length === 0 && (

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Archive, Fuel, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Archive, Pencil, Trash2 } from 'lucide-react';
 import { del, get, patch } from '../lib/api';
 import { dayTime, range } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
 import type { CarWithStatus, Trip } from '../lib/types';
 import { CarCard } from '../components/CarCard';
+import { CarEnergyStatus } from '../components/CarEnergyStatus';
+import { TripModal, TripPriority } from '../components/TripModal';
 import { Avatar, Empty, ErrorBox, Loading } from '../components/ui';
 import { CarFormModal } from './Cars';
 
@@ -19,6 +21,7 @@ export default function CarDetail() {
 	const car = useQuery({ queryKey: ['car', id], queryFn: () => get<CarWithStatus>(`/cars/${id}`) });
 	const trips = useQuery({ queryKey: ['trips', 'car', id], queryFn: () => get<Trip[]>(`/cars/${id}/trips?limit=50`) });
 	const [editing, setEditing] = useState(false);
+	const [detailTripId, setDetailTripId] = useState<string | null>(null);
 
 	const archive = useAction(() => patch(`/cars/${id}`, { archived: !car.data?.archived }), {
 		invalidate: [['cars'], ['car'], ['dashboard']],
@@ -89,9 +92,13 @@ export default function CarDetail() {
 								{t.km_start != null && t.km_end != null && ` · ${(t.km_end - t.km_start).toLocaleString('fr-FR')} km`}
 							</div>
 							{t.note && <div className="text-xs mt-0.5 italic text-base-content/70">{t.note}</div>}
+							{t.reason && <p className="text-sm mt-1">{t.reason} <TripPriority priority={t.priority} /></p>}
+							{t.public_transport_impossible && <p className="text-sm text-base-content/70 mt-1">Transports en commun impossibles</p>}
+							{t.cancellation_reason && <p className="text-sm text-warning mt-1">{t.cancellation_reason}</p>}
+							{t.status === 'done' && <CarEnergyStatus trip={t} className="mt-1" />}
+							<button className="btn btn-ghost btn-xs mt-1" onClick={() => setDetailTripId(t.id)}>Voir les détails</button>
 						</div>
 						<div className="flex items-center gap-1">
-							{t.fuel_low && <Fuel size={16} className="text-warning" />}
 							<span className={`badge badge-sm ${t.status === 'ongoing' ? 'badge-warning' : t.status === 'planned' ? 'badge-info' : 'badge-ghost'}`}>
 								{STATUS[t.status]}
 							</span>
@@ -100,6 +107,7 @@ export default function CarDetail() {
 				))}
 			</ul>
 			{editing && <CarFormModal open onClose={() => setEditing(false)} car={c} />}
+			{detailTripId && <TripModal tripId={detailTripId} onClose={() => setDetailTripId(null)} />}
 		</div>
 	);
 }

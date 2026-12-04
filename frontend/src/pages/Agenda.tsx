@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
 import { addDays, addWeeks, isSameDay, isToday, startOfWeek } from 'date-fns';
 import { CalendarPlus, ChevronLeft, ChevronRight, Lock, MapPin, Repeat, Settings2 } from 'lucide-react';
 import { get } from '../lib/api';
@@ -9,6 +10,8 @@ import type { Occurrence, Trip } from '../lib/types';
 import { Avatar, ErrorBox, Fab, Loading, PageHeader } from '../components/ui';
 import { EventModal } from '../components/EventModal';
 import { CalendarsModal } from '../components/CalendarsModal';
+import { TripModal, TripPriority } from '../components/TripModal';
+import { CarNotifications } from '../components/CarNotifications';
 
 type Item =
 	| { type: 'event'; key: string; start: Date; end: Date; occ: Occurrence }
@@ -17,6 +20,9 @@ type Item =
 export default function Agenda() {
 	const me = useMe().data!;
 	const members = useMembers();
+	const canSeeCars = me.features.includes('cars');
+	const [searchParams, setSearchParams] = useSearchParams();
+	const selectedTrip = searchParams.get('trip');
 	const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }));
 	const [who, setWho] = useState<string | null>(null);
 	const [showCars, setShowCars] = useState(true);
@@ -30,12 +36,24 @@ export default function Agenda() {
 		queryKey: ['events', from.toISOString(), who],
 		queryFn: () =>
 			get<Occurrence[]>(`/events?from=${from.toISOString()}&to=${to.toISOString()}${who ? `&user_id=${who}` : ''}`),
+		refetchInterval: 30_000,
 	});
 	const trips = useQuery({
 		queryKey: ['trips', from.toISOString()],
 		queryFn: () => get<Trip[]>(`/trips?from=${from.toISOString()}&to=${to.toISOString()}`),
-		enabled: showCars,
+		enabled: showCars && canSeeCars,
+		refetchInterval: 30_000,
 	});
+	const openTrip = (id: string) => setSearchParams((current) => {
+		const next = new URLSearchParams(current);
+		next.set('trip', id);
+		return next;
+	});
+	const closeTrip = () => setSearchParams((current) => {
+		const next = new URLSearchParams(current);
+		next.delete('trip');
+		return next;
+	}, { replace: true });
 
 	const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
 
@@ -43,7 +61,7 @@ export default function Agenda() {
 		const items: Item[] = [];
 		for (const occ of events.data ?? [])
 			items.push({ type: 'event', key: occ.key, start: new Date(occ.occurrence_start), end: new Date(occ.occurrence_end), occ });
-		if (showCars)
+		if (showCars && canSeeCars)
 			for (const t of trips.data ?? []) {
 				if (who && t.user_id !== who) continue;
 				const start = new Date(t.start_at);
@@ -63,7 +81,7 @@ export default function Agenda() {
 						|| a.start.getTime() - b.start.getTime();
 				});
 		});
-	}, [events.data, trips.data, days, showCars, who]);
+	}, [events.data, trips.data, days, showCars, canSeeCars, who]);
 
 	const label = `${fmt(weekStart, 'd MMM')} – ${fmt(addDays(weekStart, 6), 'd MMM yyyy')}`;
 	const isCurrentWeek = startOfWeek(new Date(), { weekStartsOn: 1 }).getTime() === weekStart.getTime();
@@ -79,6 +97,7 @@ export default function Agenda() {
 					</button>
 				}
 			/>
+			{canSeeCars && <CarNotifications />}
 
 			<div className="flex items-center justify-between gap-2 mb-3">
 				<button className="btn btn-sm btn-square" onClick={() => setWeekStart((w) => addWeeks(w, -1))} aria-label="Semaine précédente">
@@ -110,12 +129,14 @@ export default function Agenda() {
 						{m.id === me.id ? 'Moi' : m.name}
 					</button>
 				))}
-				<button className={`btn btn-xs rounded-full ${showCars ? 'btn-secondary' : ''}`} onClick={() => setShowCars((v) => !v)}>
+				{canSeeCars && <button className={`btn btn-xs rounded-full ${showCars ? 'btn-secondary' : ''}`} onClick={() => setShowCars((v) => !v)}>
 					🚗 Voitures
-				</button>
+				</button>}
 			</div>
 
 			{events.isError && <ErrorBox error={events.error} retry={() => events.refetch()} />}
+			{canSeeCars && showCars && trips.isError && <ErrorBox error={trips.error} retry={() => trips.refetch()} />}
+			{canSeeCars && showCars && trips.isPending && <p className="text-sm text-base-content/60 mb-3">Chargement des réservations de voitures…</p>}
 			{events.isPending ? (
 				<Loading />
 			) : (
@@ -147,7 +168,7 @@ export default function Agenda() {
 											it.type === 'event' ? (
 												<EventRow key={it.key} occ={it.occ} day={d} onClick={() => setEditing(it.occ)} />
 											) : (
-												<TripRow key={it.key} trip={it.trip} start={it.start} end={it.end} day={d} />
+												<TripRow key={it.key} trip={it.trip} start={it.start} end={it.end} day={d} onClick={() => openTrip(it.trip.id)} />
 											),
 										)}
 									</ul>
@@ -167,12 +188,14 @@ export default function Agenda() {
 			/>
 			{editing && (
 				<EventModal
+					key={editing === 'new' ? 'new' : editing.key}
 					occurrence={editing === 'new' ? null : editing}
 					defaultDay={newDay}
 					onClose={() => setEditing(null)}
 				/>
 			)}
 			{calendars && <CalendarsModal onClose={() => setCalendars(false)} />}
+			{canSeeCars && selectedTrip && <TripModal key={selectedTrip} tripId={selectedTrip} onClose={closeTrip} />}
 		</>
 	);
 }
@@ -215,27 +238,31 @@ function EventRow({ occ, day, onClick }: { occ: Occurrence; day: Date; onClick: 
 	);
 }
 
-function TripRow({ trip, start, end, day }: { trip: Trip; start: Date; end: Date; day: Date }) {
+function TripRow({ trip, start, end, day, onClick }: { trip: Trip; start: Date; end: Date; day: Date; onClick: () => void }) {
 	// « Maintenant » sert à placer une sortie sans retour prévu, pas à inventer une heure de retour.
 	const unknownEnd = trip.status === 'ongoing' && !trip.end_at && !trip.returned_at && isSameDay(end, day);
 	return (
-		<li className="min-w-0 flex items-stretch gap-2 p-1.5 -m-0.5 rounded-lg bg-base-200/60">
-			<span className="w-1 rounded-full shrink-0" style={{ backgroundColor: trip.car_color }} />
-			<span className="min-w-0 flex-1">
-				<span className="flex items-center justify-between gap-2 mb-1">
-					<span className="text-xs text-base-content/60 whitespace-nowrap">
-						{dailyTimeRange(start, unknownEnd ? null : end, day)}
+		<li className="min-w-0">
+			<button type="button" className="w-full min-w-0 text-left flex items-stretch gap-2 p-1.5 -m-0.5 rounded-lg bg-base-200/60 hover:bg-base-200 transition" onClick={onClick} aria-label={`Voir les détails de ${trip.car_name}, réservation de ${trip.user_name}`}>
+				<span className="w-1 rounded-full shrink-0" style={{ backgroundColor: trip.car_color }} />
+				<span className="min-w-0 flex-1">
+					<span className="flex items-center justify-between gap-2 mb-1">
+						<span className="text-xs text-base-content/60 whitespace-nowrap">
+							{dailyTimeRange(start, unknownEnd ? null : end, day)}
+						</span>
+						<Avatar userId={trip.user_id} name={trip.user_name} color={trip.user_color} size="xs" />
 					</span>
-					<Avatar userId={trip.user_id} name={trip.user_name} color={trip.user_color} size="xs" />
+					{(trip.status === 'planned' || trip.status === 'ongoing') && (
+						<span className="block text-xs text-base-content/60 mb-1">{trip.status === 'planned' ? 'Réservée' : 'En cours'}</span>
+					)}
+					<span className="block text-sm font-medium leading-snug break-words">
+						🚗 {trip.car_name}
+						{trip.destination && <span className="font-normal text-base-content/60"> · {trip.destination}</span>}
+					</span>
+					{trip.reason && <span className="block text-sm text-base-content/70 mt-1 break-words">{trip.reason}</span>}
+					<span className="flex flex-wrap gap-1 mt-1"><TripPriority priority={trip.priority} />{trip.public_transport_impossible && <span className="text-xs text-base-content/70">Transports impossibles</span>}</span>
 				</span>
-				{(trip.status === 'planned' || trip.status === 'ongoing') && (
-					<span className="block text-xs text-base-content/60 mb-1">{trip.status === 'planned' ? 'Réservée' : 'En cours'}</span>
-				)}
-				<span className="block text-sm font-medium leading-snug break-words">
-					🚗 {trip.car_name}
-					{trip.destination && <span className="font-normal text-base-content/60"> · {trip.destination}</span>}
-				</span>
-			</span>
+			</button>
 		</li>
 	);
 }

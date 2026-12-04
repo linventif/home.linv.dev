@@ -25,7 +25,7 @@ pub const EVENTS: &[(&str, &str, &str)] = &[
     ("issue_resolved", "Mon signalement est réglé", "issues"),
     (
         "car_conflict",
-        "Quelqu'un prend une voiture que j'ai réservée",
+        "Conflits et changements de réservation",
         "cars",
     ),
     (

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { addDays, addHours, startOfDay } from 'date-fns';
-import { Lock, MapPin, Trash2 } from 'lucide-react';
+import { addDays, addHours, isSameDay, startOfDay } from 'date-fns';
+import { Lock, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { del, patch, post } from '../lib/api';
-import { EVENT_CATEGORIES, RECURRENCES, dayTime, fmt, fromLocalInput, range, toDateInput, toLocalInput } from '../lib/format';
+import { EVENT_CATEGORIES, RECURRENCES, dayTime, fmt, fromLocalInput, toDateInput, toLocalInput } from '../lib/format';
 import { useAction, useMe, useMembers } from '../lib/hooks';
 import type { Occurrence } from '../lib/types';
 import { Avatar, Field, Modal } from './ui';
@@ -11,11 +11,18 @@ import { DateTimeInput } from './DateTimeInput';
 const KEYS = [['events'], ['dashboard'], ['activity']];
 
 export function EventModal({ occurrence, defaultDay, onClose }: { occurrence: Occurrence | null; defaultDay: Date | null; onClose: () => void }) {
-	if (occurrence && !occurrence.editable) return <EventView occ={occurrence} onClose={onClose} />;
+	const [editing, setEditing] = useState(false);
+	if (occurrence && (!editing || !occurrence.editable)) {
+		return <EventView occ={occurrence} onClose={onClose} onEdit={occurrence.editable ? () => setEditing(true) : undefined} />;
+	}
 	return <EventForm occ={occurrence} defaultDay={defaultDay} onClose={onClose} />;
 }
 
-function EventView({ occ, onClose }: { occ: Occurrence; onClose: () => void }) {
+function EventView({ occ, onClose, onEdit }: { occ: Occurrence; onClose: () => void; onEdit?: () => void }) {
+	const lastDay = addDays(new Date(occ.occurrence_end), -1);
+	const dates = occ.all_day
+		? `${fmt(occ.occurrence_start, 'EEEE d MMMM yyyy')}${isSameDay(new Date(occ.occurrence_start), lastDay) ? '' : ` au ${fmt(lastDay, 'EEEE d MMMM yyyy')}`} · Toute la journée`
+		: `${fmt(occ.occurrence_start, 'EEEE d MMMM yyyy à HH:mm')} — ${fmt(occ.occurrence_end, 'EEEE d MMMM yyyy à HH:mm')}`;
 	return (
 		<Modal open onClose={onClose} title={`${EVENT_CATEGORIES[occ.category]?.emoji ?? ''} ${occ.title}`}>
 			<div className="flex flex-col gap-3">
@@ -24,9 +31,8 @@ function EventView({ occ, onClose }: { occ: Occurrence; onClose: () => void }) {
 					<span className="font-medium">{occ.user_name}</span>
 					{occ.private && <Lock size={14} className="opacity-60" />}
 				</div>
-				<p>
-					{fmt(occ.occurrence_start, 'EEEE d MMMM')} · {range(occ.occurrence_start, occ.occurrence_end, occ.all_day)}
-				</p>
+				<p className="text-sm">{dates}</p>
+				<p className="text-sm text-base-content/70">{EVENT_CATEGORIES[occ.category]?.label ?? occ.category}</p>
 				{occ.recurrence && <p className="text-sm text-base-content/70">{RECURRENCES[occ.recurrence]}</p>}
 				{occ.location && (
 					<p className="flex items-center gap-1 text-sm">
@@ -35,6 +41,7 @@ function EventView({ occ, onClose }: { occ: Occurrence; onClose: () => void }) {
 				)}
 				{occ.description && <p className="text-sm whitespace-pre-wrap text-base-content/80">{occ.description}</p>}
 				{occ.feed_id && <p className="text-xs text-base-content/50">Importé d'un calendrier externe : à modifier dans le calendrier d'origine.</p>}
+				{onEdit && <button className="btn btn-primary mt-2" onClick={onEdit}><Pencil size={16} /> Modifier{occ.recurrence ? ' la série' : ' cet événement'}</button>}
 			</div>
 		</Modal>
 	);

@@ -464,6 +464,45 @@ struct ExportQuery {
     scope: Option<String>,
 }
 
+#[derive(FromRow)]
+struct ExportTrip {
+    id: String,
+    car: String,
+    who: String,
+    start: DateTime<Utc>,
+    end: Option<DateTime<Utc>>,
+    destination: Option<String>,
+    reason: Option<String>,
+    priority: String,
+    public_transport_impossible: bool,
+    note: Option<String>,
+}
+
+impl ExportTrip {
+    fn description(&self) -> String {
+        let priority = match self.priority.as_str() {
+            "high" => "haute",
+            "low" => "basse",
+            _ => "normale",
+        };
+        let mut lines = Vec::new();
+        if let Some(reason) = &self.reason {
+            lines.push(format!("Motif : {reason}"));
+        }
+        lines.push(format!("Priorité : {priority}"));
+        if self.public_transport_impossible {
+            lines.push("Transports en commun impossibles".into());
+        }
+        if let Some(destination) = &self.destination {
+            lines.push(format!("Destination : {destination}"));
+        }
+        if let Some(note) = &self.note {
+            lines.push(format!("Notes : {note}"));
+        }
+        lines.join("\n")
+    }
+}
+
 async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(q): Query<ExportQuery>) -> AppResult<impl IntoResponse> {
     let token = token.trim_end_matches(".ics");
     let viewer: CurrentUser = sqlx::query_as("SELECT id, username, email, name, color, role, member_group FROM users WHERE calendar_token = ? AND disabled = 0")
@@ -494,9 +533,11 @@ async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(
         })
         .collect();
 
-    if !mine {
-        let trips: Vec<(String, String, String, DateTime<Utc>, Option<DateTime<Utc>>, Option<String>)> = sqlx::query_as(
-            "SELECT t.id, c.name, u.name, t.start_at, COALESCE(t.returned_at, t.end_at), t.destination
+    let can_see_cars = viewer.group != "extended" || crate::perms::extended_features(&s).await?.iter().any(|feature| feature == "cars");
+    if !mine && can_see_cars {
+        let trips: Vec<ExportTrip> = sqlx::query_as(
+            "SELECT t.id, c.name AS car, u.name AS who, t.start_at AS start, COALESCE(t.returned_at, t.end_at) AS end,
+                    t.destination, t.reason, t.priority, t.public_transport_impossible, t.note
              FROM car_trips t JOIN cars c ON c.id = t.car_id JOIN users u ON u.id = t.user_id
              WHERE t.status IN ('planned', 'ongoing', 'done') AND t.start_at BETWEEN ? AND ?",
         )
@@ -504,14 +545,15 @@ async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(
         .bind(to)
         .fetch_all(&s.db)
         .await?;
-        for (id, car, who, start, end, dest) in trips {
+        for trip in trips {
+            let description = trip.description();
             events.push(ics::ExportEvent {
-                uid: format!("trip-{id}@home.linv.dev"),
-                title: format!("🚗 {car} · {who}"),
-                description: dest.clone(),
-                location: dest,
-                start,
-                end: end.filter(|e| *e > start).unwrap_or(start + Duration::hours(1)),
+                uid: format!("trip-{}@home.linv.dev", trip.id),
+                title: format!("🚗 {} · {}", trip.car, trip.who),
+                description: Some(description),
+                location: trip.destination,
+                start: trip.start,
+                end: trip.end.filter(|end| *end > trip.start).unwrap_or(trip.start + Duration::hours(1)),
                 all_day: false,
             });
         }

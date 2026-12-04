@@ -24,12 +24,17 @@ pub fn router() -> Router<AppState> {
         .route("/cars", get(list_cars).post(create_car))
         .route("/cars/{id}", get(get_car).patch(update_car).delete(delete_car))
         .route("/cars/{id}/trips", get(car_trips))
-        .route("/cars/{id}/take", post(take_car))
-        .route("/cars/{id}/reserve", post(reserve_car))
+        .route("/cars/{id}/take", post(booking::take_car))
+        .route("/cars/{id}/reserve", post(booking::reserve_car))
         .route("/trips", get(list_trips))
-        .route("/trips/{id}/start", post(start_trip))
+        .route("/trips/{id}", get(get_trip))
+        .route("/trips/{id}/start", post(booking::start_trip))
         .route("/trips/{id}/return", post(return_trip))
-        .route("/trips/{id}/cancel", post(cancel_trip))
+        .route("/trips/{id}/cancel", post(booking::cancel_trip))
+        .route("/car-reasons", get(booking::list_reasons))
+        .route("/car-reasons/{id}", axum::routing::patch(booking::update_reason))
+        .route("/car-notifications", get(booking::list_notifications))
+        .route("/car-notifications/{id}/read", post(booking::read_notification))
 }
 
 #[derive(Serialize, FromRow, Clone)]
@@ -41,6 +46,7 @@ pub struct Car {
     pub seats: Option<i64>,
     pub mileage: Option<i64>,
     pub notes: Option<String>,
+    pub is_electric: bool,
     pub archived: bool,
     pub created_at: DateTime<Utc>,
     #[sqlx(default)]
@@ -65,16 +71,33 @@ pub struct Trip {
     pub km_start: Option<i64>,
     pub km_end: Option<i64>,
     pub fuel_low: bool,
+    pub charge_status: Option<String>,
+    pub battery_percent: Option<i64>,
+    pub fuel_full: Option<bool>,
+    pub fuel_percent: Option<i64>,
+    pub reason_id: Option<String>,
+    pub reason: Option<String>,
+    pub priority: String,
+    pub public_transport_impossible: bool,
+    pub cancellation_reason: Option<String>,
+    pub superseded_by: Option<String>,
+    pub created_at: DateTime<Utc>,
 }
 
 macro_rules! trip_select {
     () => {
         "SELECT t.id, t.car_id, c.name AS car_name, c.color AS car_color, t.user_id,
     u.name AS user_name, u.color AS user_color, t.status, t.start_at, t.end_at, t.returned_at,
-    t.destination, t.note, t.km_start, t.km_end, t.fuel_low
+    t.destination, t.note, t.km_start, t.km_end, t.fuel_low,
+    t.charge_status, t.battery_percent, t.fuel_full, t.fuel_percent,
+    t.reason_id, t.reason, t.priority, t.public_transport_impossible,
+    t.cancellation_reason, t.superseded_by, t.created_at
     FROM car_trips t JOIN cars c ON c.id = t.car_id JOIN users u ON u.id = t.user_id"
     };
 }
+
+#[path = "car_booking.rs"]
+mod booking;
 
 #[derive(Serialize)]
 pub struct CarWithStatus {
@@ -94,6 +117,10 @@ async fn fetch_trip(s: &AppState, id: &str) -> AppResult<Trip> {
         .fetch_optional(&s.db)
         .await?
         .ok_or_else(|| AppError::not_found("Trajet introuvable"))
+}
+
+async fn get_trip(State(s): State<AppState>, _u: CurrentUser, Path(id): Path<String>) -> AppResult<Json<Trip>> {
+    Ok(Json(fetch_trip(&s, &id).await?))
 }
 
 async fn fetch_car(s: &AppState, id: &str) -> AppResult<Car> {
@@ -155,6 +182,7 @@ struct CarInput {
     seats: Option<i64>,
     mileage: Option<i64>,
     notes: Option<String>,
+    is_electric: Option<bool>,
     archived: Option<bool>,
 }
 
@@ -164,7 +192,7 @@ async fn create_car(State(s): State<AppState>, u: CurrentUser, Json(b): Json<Car
     crate::ensure!(valid_color(&color), "Couleur invalide");
     let id = new_id();
     sqlx::query(
-        "INSERT INTO cars (id, name, plate, color, seats, mileage, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO cars (id, name, plate, color, seats, mileage, notes, is_electric, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&name)
@@ -173,6 +201,7 @@ async fn create_car(State(s): State<AppState>, u: CurrentUser, Json(b): Json<Car
     .bind(b.seats)
     .bind(b.mileage)
     .bind(opt(b.notes))
+    .bind(b.is_electric.unwrap_or(false))
     .bind(now())
     .execute(&s.db)
     .await?;
@@ -193,13 +222,14 @@ async fn update_car(
     };
     let color = b.color.unwrap_or(car.color);
     crate::ensure!(valid_color(&color), "Couleur invalide");
-    sqlx::query("UPDATE cars SET name = ?, plate = ?, color = ?, seats = ?, mileage = ?, notes = ?, archived = ? WHERE id = ?")
+    sqlx::query("UPDATE cars SET name = ?, plate = ?, color = ?, seats = ?, mileage = ?, notes = ?, is_electric = ?, archived = ? WHERE id = ?")
         .bind(name)
         .bind(if b.plate.is_some() { opt(b.plate) } else { car.plate })
         .bind(color)
         .bind(b.seats.or(car.seats))
         .bind(b.mileage.or(car.mileage))
         .bind(if b.notes.is_some() { opt(b.notes) } else { car.notes })
+        .bind(b.is_electric.unwrap_or(car.is_electric))
         .bind(b.archived.unwrap_or(car.archived))
         .bind(&id)
         .execute(&s.db)
@@ -253,174 +283,6 @@ async fn list_trips(State(s): State<AppState>, _u: CurrentUser, Query(q): Query<
     ))
 }
 
-/// Réservations/trajets qui chevauchent la période demandée sur cette voiture.
-async fn conflicts(s: &AppState, car_id: &str, start: DateTime<Utc>, end: DateTime<Utc>, except: Option<&str>) -> AppResult<Vec<Trip>> {
-    // Un trajet en cours sans heure de retour bloque jusqu'à son retour : on le considère ouvert.
-    Ok(sqlx::query_as(concat!(trip_select!(), " WHERE t.car_id = ? AND t.id != ? AND t.status IN ('planned', 'ongoing')
-         AND t.start_at < ? AND (t.status = 'ongoing' OR COALESCE(t.end_at, t.start_at) > ?)"))
-    .bind(car_id)
-    .bind(except.unwrap_or(""))
-    .bind(end)
-    .bind(start)
-    .fetch_all(&s.db)
-    .await?)
-}
-
-fn conflict_error(c: &[Trip]) -> AppError {
-    let who: Vec<String> = c
-        .iter()
-        .map(|t| {
-            if t.status == "ongoing" {
-                format!("{} l'a actuellement", t.user_name)
-            } else {
-                format!("{} l'a réservée", t.user_name)
-            }
-        })
-        .collect();
-    AppError::conflict(format!("Conflit : {}", who.join(", ")))
-}
-
-#[derive(Deserialize)]
-struct TakeInput {
-    until: Option<DateTime<Utc>>,
-    destination: Option<String>,
-    note: Option<String>,
-    km_start: Option<i64>,
-    /// Ignorer les conflits (ex. quelqu'un a oublié de la rendre).
-    #[serde(default)]
-    force: bool,
-}
-
-async fn take_car(
-    State(s): State<AppState>,
-    u: CurrentUser,
-    Path(car_id): Path<String>,
-    Json(b): Json<TakeInput>,
-) -> AppResult<Json<Trip>> {
-    let car = fetch_car(&s, &car_id).await?;
-    crate::ensure!(!car.archived, "Cette voiture est archivée");
-    let start = now();
-    let end = b.until.unwrap_or(start + Duration::hours(2));
-    crate::ensure!(end > start, "L'heure de retour doit être dans le futur");
-
-    let found = conflicts(&s, &car_id, start, end, None).await?;
-    // Ses propres réservations ne sont pas des conflits : la première qui commence bientôt est démarrée.
-    let (mine, others): (Vec<Trip>, Vec<Trip>) = found.into_iter().partition(|t| t.user_id == u.id && t.status == "planned");
-    if !others.is_empty() {
-        if !b.force {
-            return Err(conflict_error(&others));
-        }
-        // Prise « quand même » : prévenir ceux dont la réservation saute.
-        let tz = s.config.timezone;
-        for t in others.iter().filter(|t| t.status == "planned" && t.user_id != u.id) {
-            push::notify(
-                &s,
-                vec![t.user_id.clone()],
-                "car_conflict",
-                Payload {
-                    title: format!("🚗 {} a pris la {}", u.name, car.name),
-                    body: format!("Tu l'avais réservée pour {}. Arrangez-vous ensemble !", t.start_at.with_timezone(&tz).format("%d/%m à %Hh%M")),
-                    url: "/cars".into(),
-                    tag: format!("car-{}", car.id),
-                },
-            );
-        }
-        for t in others.iter().filter(|t| t.status == "ongoing") {
-            sqlx::query("UPDATE car_trips SET status = 'done', returned_at = ?, note = COALESCE(note || ' — ', '') || ? WHERE id = ?")
-                .bind(now())
-                .bind(format!("rendue automatiquement quand {} l'a prise", u.name))
-                .bind(&t.id)
-                .execute(&s.db)
-                .await?;
-        }
-    }
-
-    let km_start = b.km_start.or(car.mileage);
-    let id = if let Some(r) = mine.first() {
-        sqlx::query(
-            "UPDATE car_trips SET status = 'ongoing', start_at = ?, end_at = ?, km_start = ?,
-             destination = COALESCE(?, destination), note = COALESCE(?, note) WHERE id = ?",
-        )
-        .bind(start)
-        .bind(b.until.or(r.end_at).unwrap_or(end))
-        .bind(km_start)
-        .bind(opt(b.destination))
-        .bind(opt(b.note))
-        .bind(&r.id)
-        .execute(&s.db)
-        .await?;
-        r.id.clone()
-    } else {
-        let id = new_id();
-        sqlx::query(
-            "INSERT INTO car_trips (id, car_id, user_id, status, start_at, end_at, destination, note, km_start, created_at)
-             VALUES (?, ?, ?, 'ongoing', ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(&car_id)
-        .bind(&u.id)
-        .bind(start)
-        .bind(b.until)
-        .bind(opt(b.destination))
-        .bind(opt(b.note))
-        .bind(km_start)
-        .bind(now())
-        .execute(&s.db)
-        .await?;
-        id
-    };
-    let trip = fetch_trip(&s, &id).await?;
-    let dest = trip.destination.as_deref().map(|d| format!(" pour {d}")).unwrap_or_default();
-    log_activity(&s.db, Some(&u.id), "car", &format!("a pris la {}{dest}", car.name), Some(&id)).await;
-    Ok(Json(trip))
-}
-
-#[derive(Deserialize)]
-struct ReserveInput {
-    start_at: DateTime<Utc>,
-    end_at: DateTime<Utc>,
-    destination: Option<String>,
-    note: Option<String>,
-    #[serde(default)]
-    force: bool,
-}
-
-async fn reserve_car(
-    State(s): State<AppState>,
-    u: CurrentUser,
-    Path(car_id): Path<String>,
-    Json(b): Json<ReserveInput>,
-) -> AppResult<Json<Trip>> {
-    let car = fetch_car(&s, &car_id).await?;
-    crate::ensure!(!car.archived, "Cette voiture est archivée");
-    crate::ensure!(b.end_at > b.start_at, "La fin doit être après le début");
-    crate::ensure!(b.end_at > now(), "La réservation est dans le passé");
-    crate::ensure!(b.end_at - b.start_at <= Duration::days(60), "Réservation trop longue (60 jours max)");
-    let found = conflicts(&s, &car_id, b.start_at, b.end_at, None).await?;
-    if !found.is_empty() && !b.force {
-        return Err(conflict_error(&found));
-    }
-    let id = new_id();
-    sqlx::query(
-        "INSERT INTO car_trips (id, car_id, user_id, status, start_at, end_at, destination, note, created_at)
-         VALUES (?, ?, ?, 'planned', ?, ?, ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(&car_id)
-    .bind(&u.id)
-    .bind(b.start_at)
-    .bind(b.end_at)
-    .bind(opt(b.destination))
-    .bind(opt(b.note))
-    .bind(now())
-    .execute(&s.db)
-    .await?;
-    let trip = fetch_trip(&s, &id).await?;
-    let when = trip.start_at.with_timezone(&s.config.timezone).format("%d/%m à %Hh%M");
-    log_activity(&s.db, Some(&u.id), "car", &format!("a réservé la {} le {when}", car.name), Some(&id)).await;
-    Ok(Json(trip))
-}
-
 fn can_edit(u: &CurrentUser, t: &Trip) -> AppResult<()> {
     if t.user_id != u.id && !u.is_admin() {
         return Err(AppError::forbidden("Ce trajet appartient à quelqu'un d'autre"));
@@ -428,31 +290,82 @@ fn can_edit(u: &CurrentUser, t: &Trip) -> AppResult<()> {
     Ok(())
 }
 
-async fn start_trip(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>) -> AppResult<Json<Trip>> {
-    let t = fetch_trip(&s, &id).await?;
-    can_edit(&u, &t)?;
-    crate::ensure!(t.status == "planned", "Ce trajet n'est pas une réservation");
-    let busy = conflicts(&s, &t.car_id, now(), now() + Duration::minutes(1), Some(&id)).await?;
-    if let Some(o) = busy.iter().find(|o| o.status == "ongoing") {
-        return Err(AppError::conflict(format!("{} n'a pas encore rendu la voiture", o.user_name)));
-    }
-    let (mileage,): (Option<i64>,) = sqlx::query_as("SELECT mileage FROM cars WHERE id = ?").bind(&t.car_id).fetch_one(&s.db).await?;
-    sqlx::query("UPDATE car_trips SET status = 'ongoing', start_at = ?, km_start = COALESCE(km_start, ?) WHERE id = ?")
-        .bind(now())
-        .bind(mileage)
-        .bind(&id)
-        .execute(&s.db)
-        .await?;
-    log_activity(&s.db, Some(&u.id), "car", &format!("a pris la {}", t.car_name), Some(&id)).await;
-    Ok(Json(fetch_trip(&s, &id).await?))
-}
-
 #[derive(Deserialize)]
 struct ReturnInput {
     km_end: Option<i64>,
-    #[serde(default)]
-    fuel_low: bool,
+    charge_status: Option<String>,
+    battery_percent: Option<i64>,
+    fuel_full: Option<bool>,
+    fuel_percent: Option<i64>,
     note: Option<String>,
+}
+
+impl ReturnInput {
+    /// Vérifie la déclaration au retour et prépare le texte du journal d'activité.
+    fn energy_note(&self, is_electric: bool) -> AppResult<String> {
+        if is_electric {
+            crate::ensure!(self.fuel_full.is_none() && self.fuel_percent.is_none(), "Une voiture électrique n'a pas de niveau de carburant");
+            match self.charge_status.as_deref() {
+                Some("level") => {
+                    let percent = self.battery_percent.ok_or_else(|| AppError::bad_request("Indique le pourcentage de batterie restant"))?;
+                    crate::ensure!((0..=100).contains(&percent), "Le pourcentage de batterie doit être compris entre 0 et 100");
+                    Ok(format!("batterie : {percent} %"))
+                }
+                Some(status @ ("needs_charge" | "charging")) => {
+                    crate::ensure!(self.battery_percent.is_none(), "Choisis un état de charge ou un pourcentage de batterie");
+                    Ok(if status == "needs_charge" { "à charger" } else { "en charge" }.into())
+                }
+                _ => Err(AppError::bad_request("Indique si la voiture est à charger, en charge ou son pourcentage de batterie")),
+            }
+        } else {
+            crate::ensure!(self.charge_status.is_none() && self.battery_percent.is_none(), "Cette voiture n'est pas électrique");
+            match self.fuel_full {
+                Some(true) => {
+                    crate::ensure!(self.fuel_percent.is_none(), "Choisis plein fait ou un niveau de carburant restant");
+                    Ok("plein fait".into())
+                }
+                Some(false) => {
+                    let percent = self.fuel_percent.ok_or_else(|| AppError::bad_request("Indique le niveau de carburant restant"))?;
+                    crate::ensure!((0..=100).contains(&percent), "Le niveau de carburant doit être compris entre 0 et 100");
+                    Ok(format!("plein non fait, carburant : {percent} %"))
+                }
+                None => Err(AppError::bad_request("Indique si le plein a été fait")),
+            }
+        }
+    }
+}
+
+async fn record_return(db: &crate::state::Db, t: &Trip, is_electric: bool, b: ReturnInput) -> AppResult<String> {
+    // N'importe qui peut "rendre" une voiture (ex. ramenée par quelqu'un d'autre).
+    crate::ensure!(t.status == "ongoing", "Cette voiture n'est pas sortie");
+    if let (Some(end), Some(start)) = (b.km_end, t.km_start) {
+        crate::ensure!(end >= start, "Le kilométrage de retour est inférieur à celui du départ");
+    }
+    let energy = b.energy_note(is_electric)?;
+    let fuel_low = b.fuel_full == Some(false) && b.fuel_percent.is_some_and(|percent| percent <= 25);
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "UPDATE car_trips SET status = 'done', returned_at = ?, km_end = ?, fuel_low = ?,
+         charge_status = ?, battery_percent = ?, fuel_full = ?, fuel_percent = ?,
+         note = CASE WHEN ? IS NULL THEN note ELSE COALESCE(note || ' — ', '') || ? END WHERE id = ?",
+    )
+    .bind(now())
+    .bind(b.km_end)
+    .bind(fuel_low)
+    .bind(b.charge_status)
+    .bind(b.battery_percent)
+    .bind(b.fuel_full)
+    .bind(b.fuel_percent)
+    .bind(opt(b.note.clone()))
+    .bind(opt(b.note))
+    .bind(&t.id)
+    .execute(&mut *tx)
+    .await?;
+    if let Some(km) = b.km_end {
+        sqlx::query("UPDATE cars SET mileage = ? WHERE id = ?").bind(km).bind(&t.car_id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(energy)
 }
 
 async fn return_trip(
@@ -462,38 +375,10 @@ async fn return_trip(
     Json(b): Json<ReturnInput>,
 ) -> AppResult<Json<Trip>> {
     let t = fetch_trip(&s, &id).await?;
-    // N'importe qui peut "rendre" une voiture (ex. ramenée par quelqu'un d'autre).
-    crate::ensure!(t.status == "ongoing", "Cette voiture n'est pas sortie");
-    if let (Some(end), Some(start)) = (b.km_end, t.km_start) {
-        crate::ensure!(end >= start, "Le kilométrage de retour est inférieur à celui du départ");
-    }
-    sqlx::query(
-        "UPDATE car_trips SET status = 'done', returned_at = ?, km_end = ?, fuel_low = ?,
-         note = CASE WHEN ? IS NULL THEN note ELSE COALESCE(note || ' — ', '') || ? END WHERE id = ?",
-    )
-    .bind(now())
-    .bind(b.km_end)
-    .bind(b.fuel_low)
-    .bind(opt(b.note.clone()))
-    .bind(opt(b.note))
-    .bind(&id)
-    .execute(&s.db)
-    .await?;
-    if let Some(km) = b.km_end {
-        sqlx::query("UPDATE cars SET mileage = ? WHERE id = ?").bind(km).bind(&t.car_id).execute(&s.db).await?;
-    }
-    let fuel = if b.fuel_low { " (plus beaucoup d'essence ⛽)" } else { "" };
-    log_activity(&s.db, Some(&u.id), "car", &format!("a rendu la {}{fuel}", t.car_name), Some(&id)).await;
+    let car = fetch_car(&s, &t.car_id).await?;
+    let energy = record_return(&s.db, &t, car.is_electric, b).await?;
+    log_activity(&s.db, Some(&u.id), "car", &format!("a rendu la {} ({energy})", t.car_name), Some(&id)).await;
     Ok(Json(fetch_trip(&s, &id).await?))
-}
-
-async fn cancel_trip(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
-    let t = fetch_trip(&s, &id).await?;
-    can_edit(&u, &t)?;
-    crate::ensure!(t.status == "planned", "Seule une réservation peut être annulée");
-    sqlx::query("UPDATE car_trips SET status = 'cancelled' WHERE id = ?").bind(&id).execute(&s.db).await?;
-    log_activity(&s.db, Some(&u.id), "car", &format!("a annulé sa réservation de la {}", t.car_name), Some(&id)).await;
-    Ok(Json(json!({ "ok": true })))
 }
 
 /// Voitures non rendues 10 min après l'heure prévue : on prévient (une fois) celui qui l'a.
@@ -524,6 +409,191 @@ pub async fn notify_late_returns(s: &AppState) {
                     tag: format!("late-{trip_id}"),
                 },
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn return_input(value: Value) -> ReturnInput {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn return_requires_an_explicit_energy_declaration_for_the_motorization() {
+        for value in [json!({}), json!({ "fuel_low": false }), json!({ "fuel_low": true })] {
+            let input = return_input(value);
+            assert!(input.energy_note(true).is_err());
+            assert!(input.energy_note(false).is_err());
+        }
+        for value in [
+            json!({ "charge_status": "needs_charge" }),
+            json!({ "charge_status": "charging" }),
+            json!({ "charge_status": "level", "battery_percent": 0 }),
+            json!({ "charge_status": "level", "battery_percent": 100 }),
+        ] {
+            let input = return_input(value);
+            assert!(input.energy_note(true).is_ok());
+            assert!(input.energy_note(false).is_err());
+        }
+        for value in [
+            json!({ "fuel_full": true }),
+            json!({ "fuel_full": false, "fuel_percent": 0 }),
+            json!({ "fuel_full": false, "fuel_percent": 100 }),
+        ] {
+            let input = return_input(value);
+            assert!(input.energy_note(false).is_ok());
+            assert!(input.energy_note(true).is_err());
+        }
+    }
+
+    #[test]
+    fn contradictory_missing_or_out_of_range_energy_is_rejected() {
+        for value in [
+            json!({ "charge_status": "unknown" }),
+            json!({ "charge_status": "level" }),
+            json!({ "charge_status": "level", "battery_percent": -1 }),
+            json!({ "charge_status": "level", "battery_percent": 101 }),
+            json!({ "charge_status": "charging", "battery_percent": 50 }),
+            json!({ "charge_status": "needs_charge", "battery_percent": 0 }),
+            json!({ "charge_status": "charging", "fuel_full": false }),
+            json!({ "charge_status": "charging", "fuel_percent": 50 }),
+        ] {
+            let error = return_input(value.clone()).energy_note(true).unwrap_err();
+            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{value}");
+        }
+        for value in [
+            json!({ "fuel_full": false }),
+            json!({ "fuel_full": false, "fuel_percent": -1 }),
+            json!({ "fuel_full": false, "fuel_percent": 101 }),
+            json!({ "fuel_full": true, "fuel_percent": 100 }),
+            json!({ "fuel_full": true, "charge_status": "charging" }),
+            json!({ "fuel_full": true, "battery_percent": 50 }),
+        ] {
+            let error = return_input(value.clone()).energy_note(false).unwrap_err();
+            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{value}");
+        }
+        for value in [json!({ "battery_percent": 12.5 }), json!({ "fuel_percent": 12.5 }), json!({ "fuel_full": "false" })] {
+            assert!(serde_json::from_value::<ReturnInput>(value).is_err());
+        }
+    }
+
+    async fn empty_db() -> crate::state::Db {
+        sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap()
+    }
+
+    async fn insert_user(db: &crate::state::Db) {
+        sqlx::query("INSERT INTO users (id, username, name, calendar_token, created_at) VALUES ('driver', 'driver', 'Driver', 'driver', ?)")
+            .bind(now()).execute(db).await.unwrap();
+    }
+
+    async fn test_trip(db: &crate::state::Db, id: &str) -> Trip {
+        sqlx::query_as(concat!(trip_select!(), " WHERE t.id = ?"))
+            .bind(id).fetch_one(db).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn returns_persist_energy_and_mileage_without_mixing_motorization_fields() {
+        let db = empty_db().await;
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        insert_user(&db).await;
+        for (index, is_electric, value, low) in [
+            (0, true, json!({ "charge_status": "needs_charge" }), false),
+            (1, true, json!({ "charge_status": "charging" }), false),
+            (2, true, json!({ "charge_status": "level", "battery_percent": 0 }), false),
+            (3, true, json!({ "charge_status": "level", "battery_percent": 100 }), false),
+            (4, false, json!({ "fuel_full": true }), false),
+            (5, false, json!({ "fuel_full": false, "fuel_percent": 25 }), true),
+            (6, false, json!({ "fuel_full": false, "fuel_percent": 26 }), false),
+        ] {
+            let id = format!("trip-{index}");
+            sqlx::query("INSERT INTO cars (id, name, mileage, is_electric, created_at) VALUES (?1, ?1, 100, ?2, ?3)")
+                .bind(&id).bind(is_electric).bind(now()).execute(&db).await.unwrap();
+            sqlx::query("INSERT INTO car_trips (id, car_id, user_id, status, start_at, km_start, note, created_at) VALUES (?1, ?1, 'driver', 'ongoing', ?2, 100, 'Départ', ?2)")
+                .bind(&id).bind(now()).execute(&db).await.unwrap();
+            let trip = test_trip(&db, &id).await;
+            let mut input = return_input(value.clone());
+            input.km_end = Some(150);
+            input.note = Some("Garée devant".into());
+            assert!(!record_return(&db, &trip, is_electric, input).await.unwrap().is_empty());
+            let returned = test_trip(&db, &id).await;
+            assert_eq!(returned.status, "done");
+            assert!(returned.returned_at.is_some());
+            assert_eq!(returned.km_end, Some(150));
+            assert_eq!(returned.note.as_deref(), Some("Départ — Garée devant"));
+            assert_eq!(returned.fuel_low, low);
+            let serialized = serde_json::to_value(&returned).unwrap();
+            for field in ["charge_status", "battery_percent", "fuel_full", "fuel_percent"] {
+                assert_eq!(serialized[field], value[field], "{id}: {field}");
+            }
+            let car: Car = sqlx::query_as("SELECT * FROM cars WHERE id = ?").bind(&id).fetch_one(&db).await.unwrap();
+            assert_eq!(car.is_electric, is_electric);
+            assert_eq!(car.mileage, Some(150));
+            assert!(record_return(&db, &returned, is_electric, return_input(value)).await.is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_returns_leave_the_trip_and_car_unchanged() {
+        let db = empty_db().await;
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        insert_user(&db).await;
+        sqlx::query("INSERT INTO cars (id, name, mileage, is_electric, created_at) VALUES ('car', 'Électrique', 100, 1, ?)")
+            .bind(now()).execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO car_trips (id, car_id, user_id, status, start_at, km_start, created_at) VALUES ('trip', 'car', 'driver', 'ongoing', ?1, 100, ?1)")
+            .bind(now()).execute(&db).await.unwrap();
+        let trip = test_trip(&db, "trip").await;
+        for value in [
+            json!({ "km_end": 150 }),
+            json!({ "km_end": 150, "fuel_full": true }),
+            json!({ "km_end": 150, "charge_status": "level", "battery_percent": 101 }),
+            json!({ "km_end": 99, "charge_status": "charging" }),
+        ] {
+            assert!(record_return(&db, &trip, true, return_input(value)).await.is_err());
+        }
+        let untouched = test_trip(&db, "trip").await;
+        assert_eq!(untouched.status, "ongoing");
+        assert!(untouched.returned_at.is_none());
+        assert!(untouched.charge_status.is_none());
+        let (mileage,): (i64,) = sqlx::query_as("SELECT mileage FROM cars WHERE id = 'car'").fetch_one(&db).await.unwrap();
+        assert_eq!(mileage, 100);
+    }
+
+    #[tokio::test]
+    async fn migration_preserves_legacy_fuel_warnings_without_inventing_a_full_tank() {
+        let db = empty_db().await;
+        for migration in sqlx::migrate!("./migrations").iter().filter(|migration| migration.version < 10) {
+            sqlx::raw_sql(migration.sql.clone()).execute(&db).await.unwrap();
+        }
+        insert_user(&db).await;
+        sqlx::query("INSERT INTO cars (id, name, created_at) VALUES ('car', 'Ancienne voiture', ?)")
+            .bind(now()).execute(&db).await.unwrap();
+        for fuel_low in [false, true] {
+            sqlx::query("INSERT INTO car_trips (id, car_id, user_id, status, start_at, returned_at, fuel_low, created_at) VALUES (?1, 'car', 'driver', 'done', ?2, ?2, ?3, ?2)")
+                .bind(format!("legacy-{fuel_low}")).bind(now()).bind(fuel_low).execute(&db).await.unwrap();
+        }
+        sqlx::raw_sql(include_str!("../../migrations/0010_car_energy.sql")).execute(&db).await.unwrap();
+        sqlx::raw_sql(include_str!("../../migrations/0011_car_priorities.sql")).execute(&db).await.unwrap();
+        let car: Car = sqlx::query_as("SELECT * FROM cars WHERE id = 'car'").fetch_one(&db).await.unwrap();
+        assert!(!car.is_electric);
+        for fuel_low in [false, true] {
+            let trip = test_trip(&db, &format!("legacy-{fuel_low}")).await;
+            assert_eq!(trip.fuel_low, fuel_low);
+            assert!(trip.fuel_full.is_none());
+            assert!(trip.fuel_percent.is_none());
+            assert!(trip.charge_status.is_none());
+            assert!(trip.battery_percent.is_none());
+        }
+        for update in [
+            "UPDATE cars SET is_electric = 2",
+            "UPDATE car_trips SET charge_status = 'unknown'",
+            "UPDATE car_trips SET battery_percent = 101",
+            "UPDATE car_trips SET fuel_full = 2",
+            "UPDATE car_trips SET fuel_percent = -1",
+        ] {
+            assert!(sqlx::query(update).execute(&db).await.is_err(), "{update}");
         }
     }
 }
