@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
 import { CheckCheck, Pause, Play, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { CHORE_KEYS, choreDate, choreIsDue, sortChores, useChores } from '../lib/chores';
@@ -7,10 +8,15 @@ import { fmt } from '../lib/format';
 import { useAction, useMembers } from '../lib/hooks';
 import type { Chore, ChoreCompletion, ChoreFrequency } from '../lib/types';
 import { ChoreList } from '../components/ChoreList';
+import { ChoreJournal } from '../components/ChoreJournal';
+import { QuickLogModal } from '../components/QuickLogModal';
 import { Empty, ErrorBox, Fab, Field, Loading, Modal, PageHeader } from '../components/ui';
 
 export default function Chores() {
 	const chores = useChores();
+	const [searchParams, setSearchParams] = useSearchParams();
+	const journal = searchParams.get('view') === 'journal';
+	const [logging, setLogging] = useState(false);
 	const [editing, setEditing] = useState<Chore | 'new' | null>(null);
 	const [showPaused, setShowPaused] = useState(false);
 	const data = chores.data;
@@ -20,12 +26,31 @@ export default function Chores() {
 	const done = sortChores(active.filter((chore) => chore.completed_today));
 	const upcoming = sortChores(active.filter((chore) => !chore.completed_today && chore.next_due > today));
 	const paused = data?.chores.filter((chore) => chore.paused) ?? [];
+	const showView = (view: 'today' | 'journal') => setSearchParams((current) => {
+		const next = new URLSearchParams(current);
+		if (view === 'journal') next.set('view', 'journal');
+		else { next.delete('view'); next.delete('day'); }
+		return next;
+	});
+	const onActionRecorded = () => {
+		if (!journal) return;
+		setSearchParams((current) => {
+			const next = new URLSearchParams(current);
+			next.delete('day');
+			return next;
+		}, { replace: true });
+	};
 	return (
 		<>
-			<PageHeader title="Tâches" subtitle="Un geste pour dire que c'est fait, la prochaine fois revient toute seule" />
+			<PageHeader title="Tâches et journal" subtitle="Ce qui est prévu et ce qui a été fait" action={<button className="btn btn-primary btn-sm" onClick={() => setLogging(true)}><CheckCheck size={17} /> J'ai fait…</button>} />
+			<div role="tablist" className="tabs tabs-box w-fit mb-4" aria-label="Tâches et journal">
+				<button id="chores-today-tab" role="tab" aria-selected={!journal} aria-controls="chores-today-panel" className={`tab ${!journal ? 'tab-active' : ''}`} onClick={() => showView('today')}>Tâches du jour</button>
+				<button id="chores-journal-tab" role="tab" aria-selected={journal} aria-controls="chores-journal-panel" className={`tab ${journal ? 'tab-active' : ''}`} onClick={() => showView('journal')}>Journal</button>
+			</div>
+			{journal ? <div id="chores-journal-panel" role="tabpanel" aria-labelledby="chores-journal-tab"><ChoreJournal /></div> : <div id="chores-today-panel" role="tabpanel" aria-labelledby="chores-today-tab">
 			{chores.isPending && <Loading />}
 			{chores.isError && <ErrorBox error={chores.error} retry={() => chores.refetch()} />}
-			{data?.chores.length === 0 && <Empty icon="✅" title="Les petites habitudes de la maison"><p className="text-sm">Balade du chien, toilettes sèches, entretien… Ajoute une tâche et choisis sa fréquence.</p><button className="btn btn-primary btn-sm mt-3" onClick={() => setEditing('new')}>Ajouter une tâche</button></Empty>}
+			{data?.chores.length === 0 && <Empty icon="✅" title="Les petites habitudes de la maison"><p className="text-sm">Utilise « J'ai fait… » pour noter une action, ou ajoute une tâche à répéter.</p><button className="btn btn-primary btn-sm mt-3" onClick={() => setEditing('new')}>Ajouter une tâche</button></Empty>}
 			{data && data.chores.length > 0 && (
 				<div className="flex flex-col gap-5">
 					<section className="space-y-2">
@@ -38,7 +63,9 @@ export default function Chores() {
 				</div>
 			)}
 			{data && <Fab onClick={() => setEditing('new')} label="Ajouter une tâche" />}
+			</div>}
 			{editing && data && <ChoreModal chore={editing === 'new' ? null : editing} today={data.today} onClose={() => setEditing(null)} />}
+			{logging && <QuickLogModal onClose={() => setLogging(false)} onRecorded={onActionRecorded} />}
 		</>
 	);
 }
@@ -85,7 +112,7 @@ function ChoreModal({ chore, today, onClose }: { chore: Chore | null; today: str
 				</details>
 				<p className="text-sm text-base-content/60 mt-3">Quand tu coches « Fait », la prochaine échéance est calculée automatiquement. Les autres voient qui s'en est occupé.</p>
 				<button className="btn btn-primary mt-3" disabled={pending}>{save.isPending && <span className="loading loading-spinner loading-sm" />} Enregistrer</button>
-				{chore && <div className="flex gap-2 flex-wrap mt-3"><button type="button" className="btn btn-sm btn-soft flex-1" disabled={pending} onClick={() => pause.mutate()}>{chore.paused ? <Play size={16} /> : <Pause size={16} />}{chore.paused ? 'Reprendre' : 'Mettre en pause'}</button><button type="button" className="btn btn-sm btn-ghost text-error" disabled={pending} onClick={() => confirm(`Supprimer « ${chore.title} » et son historique ?`) && remove.mutate()}><Trash2 size={16} /> Supprimer</button></div>}
+				{chore && <div className="flex gap-2 flex-wrap mt-3"><button type="button" className="btn btn-sm btn-soft flex-1" disabled={pending} onClick={() => pause.mutate()}>{chore.paused ? <Play size={16} /> : <Pause size={16} />}{chore.paused ? 'Reprendre' : 'Mettre en pause'}</button><button type="button" className="btn btn-sm btn-ghost text-error" disabled={pending} onClick={() => confirm(`Supprimer la tâche récurrente « ${chore.title} » ? Les actions déjà notées resteront dans le journal.`) && remove.mutate()}><Trash2 size={16} /> Supprimer</button></div>}
 			</form>
 			{chore && <details className="mt-4 border-t border-base-300 pt-3" onToggle={(event) => setHistory(event.currentTarget.open)}><summary className="cursor-pointer text-sm font-medium">Historique</summary>{history && <ChoreHistory id={chore.id} />}</details>}
 		</Modal>

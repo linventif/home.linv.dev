@@ -18,7 +18,10 @@ bord admin / debug pour PC.
   cases à cocher en magasin, synchro en direct.
 - **Tâches récurrentes** : tâches dues sur l'accueil, validation en un geste, auteur de la dernière
   validation et annulation en cas d'erreur. Fréquence en jours, semaines ou mois, heure et responsable
-  facultatifs, mise en pause et historique. Accès par **Plus → Tâches**.
+  facultatifs, mise en pause et historique. Le bouton **J'ai fait…** permet aussi de noter une action
+  spontanée (poubelles, lave-vaisselle, balade du chien…), sans créer de tâche récurrente. Le journal
+  commun réunit les actions spontanées et les tâches cochées, avec auteur et heure. Accès par
+  **Plus → Tâches → Journal**, ou directement depuis l'accueil.
 - **Règles de la maison** : règles partagées classées par thème dans **Plus → Règles**. La règle
   « Se garer systématiquement en marche arrière » est ajoutée au départ ; les règles des voitures
   sont rappelées au retour, sans case de confirmation supplémentaire.
@@ -95,6 +98,7 @@ d'API).
 | Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
 | Notes          | `GET/POST /notes`, `PATCH/DELETE /notes/{id}`                                                                       |
 | Tâches         | `GET/POST /chores`, `GET/PATCH/DELETE /chores/{id}`, `POST /chores/{id}/complete`, `/undo`, `GET /chores/{id}/history` |
+| Journal quotidien | `GET /chores/journal[?day=AAAA-MM-JJ]`, `POST /chores/journal`, `DELETE /chores/journal/{id}`                      |
 | Règles         | `GET/POST /rules[?category]`, `GET/PATCH/DELETE /rules/{id}`                                                         |
 | Signalements   | `GET/POST /issues`, `PATCH/DELETE /issues/{id}`, `POST /issues/{id}/comments`, `POST /issues/{id}/photos` (multipart `file`), `GET/DELETE /issues/photos/{id}` |
 | Inventaire     | `GET/POST /inventory`, `PATCH/DELETE /inventory/{id}` (`adjust` : ±n), `POST /inventory/{id}/to-shopping` |
@@ -150,6 +154,17 @@ sans accumuler toutes les répétitions manquées. Le calendrier reste ancré : 
 `/undo` accepte `{completion_id}` pour annuler la dernière validation, le jour même, par son auteur ou
 un admin, tant que le calendrier n'a pas été modifié. L'historique des autres validations reste conservé.
 Les accès `chores` et `rules` se règlent séparément pour le groupe étendu dans Admin → Réglages.
+
+Le journal utilise le jour et le fuseau de la maison. `GET /chores/journal` renvoie
+`{today, day, timezone, entries}` ; `day` permet de consulter une autre journée. Une action spontanée
+s'enregistre avec `{title, request_id}`. L'acteur et l'heure sont fixés par le serveur. Le client
+conserve la même clé `request_id` lorsqu'il réessaie un envoi : cette clé évite les doublons réseau,
+tout en autorisant plusieurs actions volontaires identiques dans la journée.
+
+Une tâche cochée alimente automatiquement le même journal. Son annulation retire aussi son entrée ;
+les actions spontanées s'annulent par `DELETE /chores/journal/{id}`. L'annulation est limitée au jour
+courant et à l'auteur ou un admin. Les actions effectuées restent dans le journal si la tâche
+récurrente est renommée ou supprimée, avec le libellé enregistré au moment de la validation.
 
 ## Appareils connectés
 

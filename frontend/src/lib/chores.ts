@@ -3,7 +3,7 @@ import { get } from './api';
 import { fmt } from './format';
 import type { Chore, ChoreList } from './types';
 
-export const CHORE_KEYS = [['chores'], ['chore-history'], ['dashboard'], ['activity']];
+export const CHORE_KEYS = [['chores'], ['chore-history'], ['chore-journal'], ['dashboard'], ['activity']];
 
 export function useChores(enabled = true) {
 	return useQuery({ queryKey: ['chores'], queryFn: () => get<ChoreList>('/chores'), enabled, refetchInterval: 30_000 });

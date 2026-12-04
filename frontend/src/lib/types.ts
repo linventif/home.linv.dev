@@ -66,6 +66,26 @@ export interface ChoreList {
 	chores: Chore[];
 }
 
+export interface ChoreLogEntry {
+	id: string;
+	title: string;
+	source: 'chore' | 'quick';
+	chore_id: string | null;
+	completion_id: string | null;
+	user_id: string | null;
+	user_name: string | null;
+	user_color: string | null;
+	completed_at: string;
+	undo_available: boolean;
+}
+
+export interface ChoreJournalData {
+	today: string;
+	day: string;
+	timezone: string;
+	entries: ChoreLogEntry[];
+}
+
 export interface HouseRule {
 	id: string;
 	title: string;

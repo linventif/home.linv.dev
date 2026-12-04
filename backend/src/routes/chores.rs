@@ -15,6 +15,8 @@ use crate::{
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/chores", get(list_chores).post(create_chore))
+        .route("/chores/journal", get(journal::list).post(journal::create))
+        .route("/chores/journal/{id}", axum::routing::delete(journal::cancel))
         .route("/chores/{id}", get(get_chore).patch(update_chore).delete(delete_chore))
         .route("/chores/{id}/complete", post(complete_chore))
         .route("/chores/{id}/undo", post(undo_chore))
@@ -69,6 +71,9 @@ macro_rules! completion_select {
          FROM chore_completions h LEFT JOIN users u ON u.id = h.user_id"
     };
 }
+
+#[path = "chore_journal.rs"]
+mod journal;
 
 #[derive(Serialize)]
 pub struct Chore {
@@ -294,8 +299,10 @@ async fn complete(db: &Db, id: &str, u: &CurrentUser, due_date: NaiveDate, today
     if task.next_due != due_date { return Err(AppError::conflict("Cette échéance a changé. La liste va être actualisée.")); }
     crate::ensure!(due_date <= today, "Cette tâche n'est pas encore à faire");
     let next_due = next_after(task.start_date, &task.frequency, task.interval, today)?;
+    let completion_id = new_id();
     sqlx::query("INSERT INTO chore_completions (id, chore_id, due_date, next_due_after, schedule_version, user_id, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(new_id()).bind(id).bind(due_date).bind(next_due).bind(task.schedule_version).bind(&u.id).bind(at).execute(&mut *tx).await?;
+        .bind(&completion_id).bind(id).bind(due_date).bind(next_due).bind(task.schedule_version).bind(&u.id).bind(at).execute(&mut *tx).await?;
+    journal::record_completion(&mut tx, &task.id, &completion_id, &task.title, &u.id, at).await?;
     sqlx::query("UPDATE chores SET next_due = ?, updated_at = ? WHERE id = ?")
         .bind(next_due).bind(at).bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -334,6 +341,8 @@ async fn undo(db: &Db, id: &str, u: &CurrentUser, completion_id: &str, today: Na
     if task.schedule_version != last.schedule_version || task.next_due != last.next_due_after {
         return Err(AppError::conflict("Le calendrier de cette tâche a changé depuis la validation"));
     }
+    sqlx::query("UPDATE chore_log_entries SET undone_at = ? WHERE completion_id = ? AND undone_at IS NULL")
+        .bind(at).bind(completion_id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM chore_completions WHERE id = ?").bind(completion_id).execute(&mut *tx).await?;
     sqlx::query("UPDATE chores SET next_due = ?, updated_at = ? WHERE id = ?")
         .bind(last.due_date).bind(at).bind(id).execute(&mut *tx).await?;
