@@ -26,6 +26,8 @@ RUN apt-get update \
     && mkdir -p /data && chown hub /data
 COPY --from=server /app/backend/target/release/home-hub /usr/local/bin/home-hub
 COPY --from=web /app/frontend/dist /app/public
+# Appli Android servie par le hub (maison.apk + version.json), déposée ici par la CI. Vide en local.
+COPY android/dist/ /app/public/app/
 ENV STATIC_DIR=/app/public \
     DATABASE_URL=sqlite:///data/home.db \
     UPLOAD_DIR=/data/uploads \

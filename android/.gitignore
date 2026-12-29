@@ -1,0 +1,9 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.jks
+*.keystore
+# APK et version.json produits par la CI, copiés dans l'image Docker (servis sous /app/).
+dist/*
+!dist/.gitkeep

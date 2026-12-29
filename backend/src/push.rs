@@ -213,7 +213,9 @@ async fn send_one(s: &AppState, sub: &Sub, body: &[u8], urgent: bool) {
         for (k, v) in parts.headers.iter() {
             rb = rb.header(k.as_str(), v.as_bytes());
         }
-        rb = rb.header("Urgency", if urgent { "high" } else { "normal" });
+        // « normal » attend que le téléphone sorte de veille, parfois des heures : un rappel ou un retard de
+        // voiture arriverait trop tard. Chaque message affiche une notification, « high » est donc permis.
+        rb = rb.header("Urgency", "high");
         Ok(rb.send().await?.status())
     }
     .await;

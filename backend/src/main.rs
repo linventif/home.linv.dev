@@ -1,3 +1,4 @@
+mod android;
 mod auth;
 mod config;
 mod crypto;
@@ -20,6 +21,7 @@ use axum::{
     http::{HeaderName, HeaderValue, header},
     middleware::{self, Next},
     response::Response,
+    routing::get,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tower_http::{
@@ -63,6 +65,7 @@ async fn main() -> anyhow::Result<()> {
         for o in &config.extra_origins {
             b = b.append_allowed_origin(o);
         }
+        b = b.append_allowed_origin(&android::webauthn_origin()?);
         b.build()?
     };
     let mailer = Mailer::new(config.smtp.as_ref())?;
@@ -75,6 +78,7 @@ async fn main() -> anyhow::Result<()> {
 
     let mut app = Router::new()
         .nest("/api", routes::api_router().layer(middleware::from_fn_with_state(state.clone(), log_requests)))
+        .route("/.well-known/assetlinks.json", get(android::asset_links))
         .with_state(state.clone());
 
     if let Some(dir) = &config.static_dir {

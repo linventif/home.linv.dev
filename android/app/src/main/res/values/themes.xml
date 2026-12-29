@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- La webapp suit le thème clair / sombre de l’appli, donc du téléphone (voir values-night). -->
+    <style name="Theme.Maison" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorAccent">@color/brand</item>
+    </style>
+</resources>

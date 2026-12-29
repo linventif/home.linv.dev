@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Check, Download, Smartphone } from 'lucide-react';
 import { errorMessage } from '../lib/api';
 import { useInstallPrompt } from '../lib/install';
+import { isAndroid, isNativeApp } from '../lib/native';
+import { AndroidApp, AutoUpdatePermission, useAndroidApp } from './AndroidApp';
 import { Modal } from './ui';
 
 const SNOOZE_KEY = 'home-install-prompt-snoozed:v1';
@@ -14,7 +16,16 @@ function snooze() {
 	try { sessionStorage.setItem(SNOOZE_KEY, '1'); } catch { /* La fermeture reste valable dans cette vue. */ }
 }
 
+/** Propose l'appli Android si le hub en publie une, sinon d'ajouter le site à l'écran d'accueil. */
 export function InstallPrompt({ autoOpen = false }: { autoOpen?: boolean }) {
+	const android = useAndroidApp();
+	if (isNativeApp) return <AutoUpdatePermission />;
+	if (android.isLoading) return null;
+	if (isAndroid() && android.data) return <AndroidApp dismissible={autoOpen} />;
+	return <HomeScreenPrompt autoOpen={autoOpen} />;
+}
+
+function HomeScreenPrompt({ autoOpen }: { autoOpen: boolean }) {
 	const { canInstall, install, isInstalled, isChecking, checkInstalled, installationPending } = useInstallPrompt();
 	const [open, setOpen] = useState(false);
 	const [autoOpened, setAutoOpened] = useState(false);

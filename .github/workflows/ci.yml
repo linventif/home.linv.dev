@@ -39,16 +39,88 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  # L'APK ne change que si android/ change : sa version est le nombre de commits qui touchent ce dossier.
+  # Chaque version est construite une seule fois, puis gardée dans une release GitHub.
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          code=$(git rev-list --count HEAD -- .)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "mode=check" >> "$GITHUB_OUTPUT"
+          elif [ "$SIGNED" != true ]; then
+            echo "::warning::Secrets ANDROID_KEYSTORE_* absents : l'image est publiée sans l'appli Android."
+            echo "mode=check" >> "$GITHUB_OUTPUT"
+          elif gh release download "android-v$code" --pattern maison.apk --dir dist; then
+            echo "mode=reuse" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.mode != 'reuse'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: steps.version.outputs.mode != 'reuse'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.version.outputs.mode == 'check'
+        run: ./gradlew :app:lintDebug :app:assembleDebug
+      - if: steps.version.outputs.mode == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/maison.jks
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          ./gradlew :app:lintRelease :app:assembleRelease -PversionCode="$CODE"
+          cp app/build/outputs/apk/release/app-release.apk dist/maison.apk
+          gh release create "android-v$CODE" dist/maison.apk --target "$GITHUB_SHA" \
+            --title "Appli Android 1.$CODE" --notes "Installée automatiquement sur les téléphones déjà équipés."
+      - if: steps.version.outputs.mode != 'check'
+        env:
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          sha=$(sha256sum dist/maison.apk | cut -d' ' -f1)
+          printf '{"versionCode":%s,"versionName":"1.%s","sha256":"%s"}\n' "$CODE" "$CODE" "$sha" | tee dist/version.json
+      - if: steps.version.outputs.mode != 'check'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: android/dist/
+          retention-days: 1
+
   image:
     name: Publish image
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [backend, frontend]
+    needs: [backend, frontend, android]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
+      # Absent tant que les secrets de signature ne sont pas configurés : l'image se construit quand même.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: android
+          path: android/dist
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:

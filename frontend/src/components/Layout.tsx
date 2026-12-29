@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import {
 	CalendarDays,
@@ -19,6 +20,7 @@ import {
 	Waves,
 	type LucideIcon,
 } from 'lucide-react';
+import { autoEnablePush } from '../lib/push';
 import type { Me } from '../lib/types';
 import { Avatar, Modal } from './ui';
 import { PasskeyPrompt } from './PasskeyPrompt';
@@ -62,6 +64,11 @@ const SIDEBAR: Item[] = [
 export default function Layout({ me }: { me: Me }) {
 	const { pathname } = useLocation();
 	const [moreOpen, setMore] = useState(false);
+	const qc = useQueryClient();
+	useEffect(() => {
+		// Un échec reste visible : l'accueil propose alors d'activer les notifications.
+		void autoEnablePush(me.id).catch(() => {}).then(() => qc.invalidateQueries({ queryKey: ['push'] }));
+	}, [me.id, qc]);
 	const isAdmin = pathname.startsWith('/admin');
 	const isAgenda = pathname.startsWith('/agenda');
 	const allowed = (i: Item) => !i.feature || me.features.includes(i.feature);

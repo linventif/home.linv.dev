@@ -54,6 +54,7 @@ dans **Admin → Membres** (identifiant + mot de passe initial à leur transmett
 | suivre les logs                  | `ssh -t -p 2222 root@127.0.0.1 pct exec 116 -- homectl logs app`                                |
 | changer une variable (SMTP…)     | modifier `terraform.tfvars`, `terraform apply`                                                  |
 | déployer une nouvelle version    | rien : push sur `main`, la CI publie l'image, le timer la récupère (ou `homectl update`)        |
+| publier une nouvelle appli Android | rien : modifier `android/` et pousser sur `main` ; la CI signe l'APK, l'image le contient, les téléphones l'installent |
 | épingler / revenir en arrière    | `image_tag = "sha-<commit>"`, `terraform apply`                                                 |
 | changer la stack                 | modifier `compose.yml` ou `infra/proxmox/files/compose.proxmox.yml`, `terraform apply`          |
 | forcer un redéploiement complet  | `terraform apply -replace=terraform_data.deploy`                                               |

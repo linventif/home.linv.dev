@@ -1,6 +1,6 @@
 # home.linv.dev — hub familial
 
-Appli de gestion de la maison, pensée pour le téléphone (PWA installable sur Android) avec un tableau de
+Appli de gestion de la maison, pensée pour le téléphone (appli Android, ou PWA ailleurs) avec un tableau de
 bord admin / debug pour PC.
 
 - **Voitures** : qui a pris quelle voiture, retour prévu, réservations avec détection des conflits,
@@ -39,7 +39,7 @@ bord admin / debug pour PC.
 - **Connexion** : identifiant + mot de passe, passkey (empreinte / code du téléphone) ; code par e-mail en
   option si un SMTP est configuré. Les comptes sont créés par l'admin (Admin → Membres).
 - **Profil** : photo personnelle, redimensionnée et recadrée sur le téléphone avant l'envoi.
-- **Notifications** : Web Push activable dans Profil, avec choix par événement et bouton de test :
+- **Notifications** : actives d'office dans l'appli Android, Web Push activable dans Profil ailleurs, avec choix par événement et bouton de test :
   signalements, réservations de voiture en conflit, retour en retard de 10 min, rappel d'agenda 30 min
   avant et début des courses.
 - **Groupes** : *famille* (accès à tout) et *étendu* (entourage : seulement les sections cochées dans
@@ -50,6 +50,7 @@ bord admin / debug pour PC.
 
 ```text
 frontend/   React 19 + TypeScript, Tailwind CSS 4, daisyUI 5, TanStack Query, PWA (vite-plugin-pwa)
+android/    Appli Android (Kotlin) : affiche la webapp, notifications et mises à jour natives
 backend/    Rust : axum, sqlx + SQLite (fichier local, migrations embarquées), webauthn-rs, lettre
 modules/    sous-modules git : iot (API capteurs + site), auto-pool-pump (firmware ESP32 de la pompe)
 infra/      Terraform : déploiement dans un LXC sur Proxmox (pve-colloc) + tunnel Cloudflare
@@ -76,6 +77,14 @@ bun run dev
 
 En dev, `PUBLIC_URL` vaut `http://localhost:5173` par défaut : les passkeys marchent sur
 `localhost`.
+
+Appli Android sur le hub local, avec un téléphone ou un émulateur branché (JDK 21 et SDK Android) :
+
+```bash
+cd frontend && bun run build && cd ../backend && PUBLIC_URL=http://localhost:8080 cargo run   # sert aussi la webapp
+adb reverse tcp:8080 tcp:8080
+cd ../android && ./gradlew :app:installDebug -PhubUrl=http://localhost:8080
+```
 
 Tests : `cargo test` (backend), `bun run test` (horaires de l'agenda) et `bun run build` (typage + build du front).
 
@@ -224,9 +233,28 @@ ssh -p 2222 root@127.0.0.1 pct exec 116 -- docker exec home-app-1 home-hub reset
 
 ## Installer l'appli sur Android
 
-Ouvrir https://home.linv.dev dans Chrome → menu ⋮ → **Installer l'application**. L'appli s'ouvre alors en
-plein écran depuis l'écran d'accueil, avec des raccourcis (appui long sur l'icône) « Prendre une voiture » et
-« Signaler un problème ». Ensuite, Profil → **Ajouter une passkey** pour se connecter à l'empreinte.
+1. Ouvrir https://home.linv.dev sur le téléphone → **Télécharger l'appli** (ou directement
+   https://home.linv.dev/app/maison.apk), puis ouvrir le fichier et accepter l'installation.
+2. Se connecter et accepter les notifications.
+3. Sur l'accueil, carte **Mises à jour automatiques** → **Autoriser**. Android ne le demande qu'une fois.
+4. Désinstaller l'ancienne version ajoutée depuis Chrome, sinon chaque notification arrive en double.
+
+L'interface vient du site : elle suit chaque déploiement sans mise à jour de l'appli. L'appli elle-même
+(dossier `android/`) cherche une nouvelle version peu après chaque utilisation et toutes les 12 h, puis
+l'installe en silence. Avant Android 12, une notification demande de confirmer.
+
+Les notifications passent par les services Google Play avec la clé VAPID du hub, comme dans un navigateur :
+aucun projet Firebase. Le contenu est chiffré entre le hub et le téléphone.
+
+### Clé de signature
+
+Android n'accepte une mise à jour que si elle porte la même signature que l'appli installée. **Perdre la clé
+oblige chacun à désinstaller puis réinstaller l'appli** : garder une copie de `maison.jks` et de son mot de passe
+ailleurs que sur le poste. La CI la lit dans deux secrets GitHub, `ANDROID_KEYSTORE_BASE64` et
+`ANDROID_KEYSTORE_PASSWORD` ; sans eux, l'image est publiée sans l'APK. Son empreinte publique est dans
+`backend/src/android.rs` (passkeys et ouverture des liens) : à modifier si la clé change.
+
+## Installer sur un autre appareil
 
 Dans Profil, activer les notifications pour chaque appareil qui doit les recevoir. Sur iPhone/iPad,
 installer d'abord l'appli sur l'écran d'accueil. Les notifications fonctionnent en HTTPS (ou sur

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { pushEnabledFor, pushNeedsInstallation, pushSupported } from './push';
+import { pushEnabledFor, pushNeedsInstallation, pushPermission, pushSupported } from './push';
 
 /** État commun à l'accueil et au profil, revérifié au retour dans l'appli et après une permission. */
 export function usePushSubscription(userId: string) {
@@ -12,7 +12,7 @@ export function usePushSubscription(userId: string) {
 			return {
 				enabled: supported && await pushEnabledFor(userId),
 				supported,
-				permission: 'Notification' in window ? Notification.permission : 'default',
+				permission: await pushPermission(),
 				needsInstallation,
 			};
 		},

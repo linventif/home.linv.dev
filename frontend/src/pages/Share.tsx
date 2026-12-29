@@ -7,6 +7,7 @@ import { ago, fileSize } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
 import type { Clip } from '../lib/types';
 import { shrinkImage } from '../lib/image';
+import { isNativeApp, readNativeClipboard } from '../lib/native';
 import { useToast } from '../components/toast';
 import { Avatar, Empty, ErrorBox, Loading, PageHeader } from '../components/ui';
 
@@ -86,6 +87,13 @@ export default function Share() {
 
 	const pasteFromClipboard = async () => {
 		try {
+			if (isNativeApp) {
+				const { text: copied, file } = await readNativeClipboard();
+				if (file) return await sendFiles([file]);
+				if (copied) setText((v) => (v ? `${v}\n${copied}` : copied));
+				else toast('Le presse-papier est vide', 'info');
+				return;
+			}
 			if (navigator.clipboard.read) {
 				const items = await navigator.clipboard.read();
 				const files: File[] = [];

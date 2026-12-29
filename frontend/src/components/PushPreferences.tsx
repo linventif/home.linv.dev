@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, Send } from 'lucide-react';
+import { Bell, BellOff, Send, Settings } from 'lucide-react';
 import { get, post, put } from '../lib/api';
 import { useAction, useMe } from '../lib/hooks';
-import { disablePush, enablePush } from '../lib/push';
+import { callNative, isNativeApp } from '../lib/native';
+import { enablePush, turnOffPush } from '../lib/push';
 import { usePushSubscription } from '../lib/usePushSubscription';
 import { ErrorBox, Loading } from './ui';
 
@@ -19,7 +20,7 @@ export function PushPreferences() {
 		invalidate: [['push']],
 		success: 'Notifications activées sur cet appareil',
 	});
-	const disable = useAction(disablePush, { invalidate: [['push']], success: 'Notifications désactivées sur cet appareil' });
+	const disable = useAction(turnOffPush, { invalidate: [['push']], success: 'Notifications désactivées sur cet appareil' });
 	const test = useAction(() => post('/push/test'), { success: 'Notification de test envoyée' });
 	const save = useAction((body: Record<string, boolean>) => put('/push/prefs', body), { invalidate: [['push', 'prefs']] });
 	const busy = enable.isPending || disable.isPending;
@@ -36,6 +37,11 @@ export function PushPreferences() {
 				<p className="text-xs text-base-content/60">
 					Le son dépend des réglages de notification du téléphone. Sur Android, choisis Alertes si les notifications arrivent silencieusement.
 				</p>
+				{isNativeApp && (
+					<button className="btn btn-sm self-start" onClick={() => void callNative('push.settings')}>
+						<Settings size={16} /> Son et réglages du téléphone
+					</button>
+				)}
 				{subscription.isPending ? (
 					<Loading label="Vérification de cet appareil…" />
 				) : subscription.isError ? (
@@ -45,7 +51,7 @@ export function PushPreferences() {
 				) : (
 					<>
 						<p className="text-sm font-medium">{active ? 'Activées sur cet appareil' : 'Désactivées sur cet appareil'}</p>
-						{blocked && <p className="text-sm text-warning">Autorise les notifications pour cette appli dans les réglages du navigateur, puis reviens ici.</p>}
+						{blocked && <p className="text-sm text-warning">Autorise les notifications pour cette appli dans les réglages du {isNativeApp ? 'téléphone' : 'navigateur'}, puis reviens ici.</p>}
 						<div className="flex flex-wrap gap-2">
 							{active ? (
 								<button className="btn btn-sm" onClick={() => disable.mutate()} disabled={busy}><BellOff size={16} /> Désactiver sur cet appareil</button>

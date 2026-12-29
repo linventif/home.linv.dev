@@ -9,3 +9,5 @@ modules
 *.db
 *.db-*
 .env
+android/*
+!android/dist

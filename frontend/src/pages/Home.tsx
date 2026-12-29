@@ -6,6 +6,7 @@ import { CalendarPlus, ChevronRight, ShoppingCart, TriangleAlert } from 'lucide-
 import { get } from '../lib/api';
 import { EVENT_CATEGORIES, ago, dayLabel, range } from '../lib/format';
 import { useMe } from '../lib/hooks';
+import { isNativeApp } from '../lib/native';
 import type { Dashboard, Issue, Occurrence } from '../lib/types';
 import { CarCard } from '../components/CarCard';
 import { CarNotifications } from '../components/CarNotifications';
@@ -89,6 +90,13 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 	const priorityIssues = d.open_issues.filter((i) => i.assigned_to === null || i.assigned_to === me.id);
 	const otherIssues = d.open_issues.filter((i) => i.assigned_to !== null && i.assigned_to !== me.id);
 
+	const prompts = (
+		<>
+			{allowInstallPopup && <InstallPrompt autoOpen />}
+			<PushPrompt />
+		</>
+	);
+
 	return (
 		<div className="flex flex-col gap-6">
 			<div>
@@ -100,11 +108,12 @@ function HomeDashboard({ allowInstallPopup, activeAlertCount }: { allowInstallPo
 				</p>
 			</div>
 
+			{/* Dans l'appli Android, les autorisations qui manquent passent en premier. */}
+			{isNativeApp && prompts}
 			<TodayChores />
 			<CarNotifications />
 			<IssueSection issues={priorityIssues} />
-			{allowInstallPopup && <InstallPrompt autoOpen />}
-			<PushPrompt />
+			{!isNativeApp && prompts}
 
 			{(can('agenda') || can('issues')) && <div className={`grid gap-2 ${can('agenda') && can('issues') ? 'grid-cols-2' : 'grid-cols-1'}`}>
 				{can('agenda') && <button className="btn btn-soft btn-primary h-auto py-3 flex-col gap-1" onClick={() => setAddingEvent(true)}>

@@ -30,7 +30,7 @@ export async function registerPasskey(name: string): Promise<void> {
 
 export function deviceName(): string {
 	const ua = navigator.userAgent;
-	if (/Android/i.test(ua)) return ua.match(/Android[^;]*;\s*([^;)]+)/)?.[1]?.trim() || 'Téléphone Android';
+	if (/Android/i.test(ua)) return ua.match(/Android[^;]*;\s*([^;)]+?)(?: Build\/|[;)])/)?.[1]?.trim() || 'Téléphone Android';
 	if (/iPhone/i.test(ua)) return 'iPhone';
 	if (/iPad/i.test(ua)) return 'iPad';
 	if (/Windows/i.test(ua)) return 'PC Windows';

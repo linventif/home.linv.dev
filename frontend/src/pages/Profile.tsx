@@ -12,6 +12,7 @@ import { PushPreferences } from '../components/PushPreferences';
 import { InstallPrompt } from '../components/InstallPrompt';
 import { useToast } from '../components/toast';
 import { Avatar, ColorPicker, Field, Modal, PageHeader } from '../components/ui';
+import { nativeVersion } from '../lib/native';
 import { disablePush } from '../lib/push';
 
 interface PasskeyInfo {
@@ -41,7 +42,7 @@ const METHOD: Record<string, string> = { password: 'mot de passe', email: 'code 
 function shortUa(ua: string | null): string {
 	if (!ua) return 'Appareil inconnu';
 	const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
-	const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /curl/.test(ua) ? 'curl' : 'Navigateur';
+	const br = nativeVersion(ua) ? 'Appli Maison' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /curl/.test(ua) ? 'curl' : 'Navigateur';
 	return [br, os].filter(Boolean).join(' · ');
 }
 
@@ -226,6 +227,8 @@ export default function Profile() {
 					<LogOut size={18} /> Se déconnecter
 				</button>
 			</div>
+
+			{nativeVersion() && <p className="text-center text-xs text-base-content/50">Appli Android {nativeVersion()}, mise à jour automatique</p>}
 
 			{calendars && <CalendarsModal onClose={() => setCalendars(false)} />}
 			{pwOpen && <PasswordModal hasPassword={me.has_password} onClose={() => setPwOpen(false)} />}
