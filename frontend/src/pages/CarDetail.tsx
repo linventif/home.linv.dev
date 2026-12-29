@@ -44,7 +44,7 @@ export default function CarDetail() {
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex items-center justify-between">
-				<Link to="/cars" className="btn btn-ghost btn-sm">
+				<Link to="/cars" className="btn btn-ghost btn-sm max-lg:invisible">
 					<ArrowLeft size={16} /> Voitures
 				</Link>
 				<div className="flex gap-1">
@@ -69,27 +69,25 @@ export default function CarDetail() {
 			{c.archived && <div className="alert alert-soft">Cette voiture est archivée.</div>}
 			<CarCard car={c} />
 			{c.notes && (
-				<div className="card bg-base-100 border border-base-300">
-					<div className="card-body p-4 text-sm whitespace-pre-wrap">{c.notes}</div>
-				</div>
+				<p className="paper hot p-4 whitespace-pre-wrap">{c.notes}</p>
 			)}
 
 			<div className="flex items-baseline justify-between mt-2">
-				<h2 className="font-semibold text-lg">Historique</h2>
-				{totalKm > 0 && <span className="text-sm text-base-content/60">{totalKm.toLocaleString('fr-FR')} km relevés</span>}
+				<h2 className="text-xl">Historique</h2>
+				{totalKm > 0 && <span className="text-sm text-base-content/70">{totalKm.toLocaleString('fr-FR')} km relevés</span>}
 			</div>
 			{trips.isPending && <Loading />}
-			{trips.data?.length === 0 && <Empty icon="🛣️" title="Aucun trajet pour l'instant" />}
-			<ul className="list bg-base-100 rounded-box border border-base-300">
+			{trips.data?.length === 0 && <Empty art="road" title="Aucun trajet pour l'instant" />}
+			<ul className="list paper rows">
 				{trips.data?.map((t) => (
 					<li key={t.id} className="list-row items-center">
 						<Avatar userId={t.user_id} name={t.user_name} color={t.user_color} />
 						<div className="min-w-0">
 							<div className="font-medium">
 								{t.user_name}
-								{t.destination && <span className="text-base-content/60 font-normal"> · {t.destination}</span>}
+								{t.destination && <span className="text-base-content/70 font-normal"> · {t.destination}</span>}
 							</div>
-							<div className="text-xs text-base-content/60">
+							<div className="text-xs text-base-content/70">
 								{t.status === 'done' && t.returned_at ? range(t.start_at, t.returned_at) : `${dayTime(t.start_at)}${t.end_at ? ` → ${dayTime(t.end_at)}` : ''}`}
 								{t.km_start != null && t.km_end != null && ` · ${(t.km_end - t.km_start).toLocaleString('fr-FR')} km`}
 							</div>

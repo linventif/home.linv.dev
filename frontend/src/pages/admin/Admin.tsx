@@ -37,12 +37,12 @@ export default function Admin() {
 	const advanced = ADVANCED.some((a) => a.to === tab);
 	return (
 		<>
-			<PageHeader title="Réglages de la maison" />
-			<nav aria-label="Réglages" className="flex gap-1 mb-5 -mx-4 px-4 overflow-x-auto">
+			<PageHeader title="Réglages" subtitle="Ici, tu construis la maison" />
+			<nav aria-label="Réglages" className="strip gap-1.5! mb-5">
 				{TABS.map((t) => {
 					const active = t.to === tab || (t.to === 'advanced' && advanced);
 					return (
-						<Link key={t.to} to={t.to ? `/admin/${t.to}` : '/admin'} aria-current={active ? 'page' : undefined} className={`btn rounded-full px-3 sm:px-4 ${active ? 'btn-primary' : 'btn-ghost'}`}>
+						<Link key={t.to} to={t.to ? `/admin/${t.to}` : '/admin'} aria-current={active ? 'page' : undefined} className={`btn rounded-full px-3 sm:px-4 ${active ? 'btn-primary' : ''}`}>
 							<t.icon size={18} className="max-sm:hidden" /> {t.label}
 						</Link>
 					);
@@ -113,7 +113,7 @@ function Overview() {
 	const d = q.data;
 	return (
 		<div className="flex flex-col gap-5">
-			<div className="stats stats-vertical sm:stats-horizontal bg-base-100 border border-base-300 w-full">
+			<div className="stats stats-vertical sm:stats-horizontal paper w-full">
 				<div className="stat">
 					<div className="stat-title">Serveur</div>
 					<div className={`stat-value text-2xl ${health.data?.ok ? 'text-success' : 'text-error'}`}>{health.data?.ok ? 'En ligne' : '…'}</div>
@@ -135,26 +135,26 @@ function Overview() {
 
 			<div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
 				{Object.entries(d.counts).map(([k, v]) => (
-					<div key={k} className="rounded-box bg-base-100 border border-base-300 p-3">
-						<div className="text-xs text-base-content/60">{COUNT_LABELS[k] ?? k}</div>
+					<div key={k} className="paper p-3">
+						<div className="text-xs text-base-content/70">{COUNT_LABELS[k] ?? k}</div>
 						<div className="text-2xl font-bold">{v}</div>
 					</div>
 				))}
 			</div>
 
-			<div className="card bg-base-100 border border-base-300">
+			<div className="card paper">
 				<div className="card-body p-4 text-sm gap-1.5">
 					<h3 className="font-semibold mb-1">Configuration</h3>
 					<div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-						<span className="text-base-content/60">URL publique</span>
+						<span className="text-base-content/70">URL publique</span>
 						<span className="font-mono break-all">{d.public_url}</span>
-						<span className="text-base-content/60">Domaine des empreintes</span>
+						<span className="text-base-content/70">Domaine des empreintes</span>
 						<span className="font-mono">{d.rp_id}</span>
-						<span className="text-base-content/60">Fuseau</span>
+						<span className="text-base-content/70">Fuseau</span>
 						<span>{d.timezone}</span>
-						<span className="text-base-content/60">API IoT</span>
+						<span className="text-base-content/70">API IoT</span>
 						<span className="font-mono break-all">{d.iot_api_url ?? '—'}</span>
-						<span className="text-base-content/60">Démarré</span>
+						<span className="text-base-content/70">Démarré</span>
 						<span>{fmt(d.started_at, 'd MMM yyyy HH:mm:ss')}</span>
 					</div>
 					<div className="flex flex-wrap gap-2 mt-3">
@@ -194,7 +194,7 @@ function UsersTab() {
 		<>
 			<ul className="grid gap-3 md:grid-cols-2 items-start">
 				{users.data.map((u) => (
-					<li key={u.id} className="rounded-box bg-base-100 border border-base-300 p-4">
+					<li key={u.id} className="paper p-4">
 						<div className={`flex items-center gap-3 ${u.disabled ? 'opacity-50' : ''}`}>
 							<Avatar userId={u.id} name={u.name} color={u.color} size="md" />
 							<div className="min-w-0 flex-1">
@@ -244,7 +244,7 @@ function SessionsTab() {
 	if (q.isPending) return <Loading />;
 	if (q.isError) return <ErrorBox error={q.error} />;
 	return (
-		<div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+		<div className="overflow-x-auto paper">
 			<table className="table table-sm">
 				<thead>
 					<tr>
@@ -304,11 +304,11 @@ function RequestsTab() {
 				<label className="label cursor-pointer gap-2">
 					<input type="checkbox" className="toggle toggle-sm" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> Erreurs seulement
 				</label>
-				<span className="text-base-content/60">
+				<span className="text-base-content/70">
 					{rows.length} requêtes · {avg} ms en moyenne (300 dernières, en mémoire)
 				</span>
 			</div>
-			<div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+			<div className="overflow-x-auto paper">
 				<table className="table table-xs font-mono">
 					<thead>
 						<tr>
@@ -355,11 +355,11 @@ function MailTab() {
 				</div>
 			)}
 			{q.data.mails.map((m, i) => (
-				<div key={i} className="card bg-base-100 border border-base-300">
+				<div key={i} className="card paper">
 					<div className="card-body p-4 gap-1">
 						<div className="flex justify-between text-sm">
 							<b>{m.to}</b>
-							<span className="text-base-content/60">{ago(m.at)}</span>
+							<span className="text-base-content/70">{ago(m.at)}</span>
 						</div>
 						<div className="font-medium">{m.subject}</div>
 						<pre className="text-xs whitespace-pre-wrap text-base-content/70">{m.body}</pre>
@@ -375,7 +375,7 @@ function ActivityTab() {
 	if (q.isPending) return <Loading />;
 	if (q.isError) return <ErrorBox error={q.error} />;
 	return (
-		<div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+		<div className="overflow-x-auto paper">
 			<table className="table table-sm">
 				<thead>
 					<tr>
@@ -412,7 +412,7 @@ function GuestAccess() {
 	if (q.data.house.equipment.length) parts.push({ feature: 'house', to: '/house', label: 'Maison connectée' });
 	return (
 		<section className="mt-8 flex flex-col gap-2">
-			<h2 className="font-bold text-xl">Ce que l’entourage peut ouvrir</h2>
+			<h2 className="text-xl">Ce que l’entourage peut ouvrir</h2>
 			<p className="text-base-content/70">Les personnes de la maison voient tout. Pour les codes, l’entourage ne voit que ceux marqués « visible par l’entourage ».</p>
 			<div className="flex flex-wrap gap-2 mt-1">
 				{parts.filter((p) => !q.data.disabled_features.includes(p.feature)).map((p) => (
@@ -438,7 +438,7 @@ function SettingsTab() {
 
 	return (
 		<div className="grid gap-4 lg:grid-cols-2 items-start">
-			<section className="card bg-base-100 border border-base-300">
+			<section className="card paper">
 				<div className="card-body p-4 gap-3">
 					<label className="flex gap-3 items-start cursor-pointer">
 						<input
@@ -463,7 +463,7 @@ function SettingsTab() {
 				</div>
 			</section>
 			<form
-				className="card bg-base-100 border border-base-300"
+				className="card paper"
 				onSubmit={(e) => {
 					e.preventDefault();
 					save.mutate({ iot_api_url: iot ?? '' });

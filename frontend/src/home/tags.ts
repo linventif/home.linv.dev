@@ -56,9 +56,10 @@ function cars(d: Dashboard, me: Pick<Me, 'id'>, now: Date): Tag {
 	}
 	const free = d.cars.filter((c) => !c.current);
 	const taken = d.cars.find((c) => c.current)?.current;
+	const plugged = free.find((c) => c.charge === 'charging');
 	return {
 		title: free.length === 0 ? 'Aucune voiture libre' : free.length === d.cars.length && free.length > 2 ? 'Toutes libres' : `${free.map((c) => c.name).join(' et ')} libre${free.length > 1 ? 's' : ''}`,
-		sub: taken ? `${taken.car_name} : ${taken.user_name}${taken.end_at ? `, ${when(taken.end_at)}` : ''}` : undefined,
+		sub: taken ? `${taken.car_name} : ${taken.user_name}${taken.end_at ? `, ${when(taken.end_at)}` : ''}` : plugged ? `${plugged.name} en charge` : undefined,
 	};
 }
 

@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Bus, MapPin, X } from 'lucide-react';
+import { Bus, MapPin, Pencil, X } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { fmt } from '../lib/format';
 import { CAR_PRIORITIES } from '../lib/carPriority';
 import { useAction, useMe } from '../lib/hooks';
 import type { Trip } from '../lib/types';
-import { cancelQuestion } from './CarCard';
+import { EditTripModal, cancelQuestion } from './CarCard';
 import { useConfirm } from './confirm';
 import { Avatar, ErrorBox, Loading, Modal } from './ui';
 import { CarEnergyStatus } from './CarEnergyStatus';
+import { Thing } from './Thing';
 
 const STATUS = { planned: 'Réservée', ongoing: 'En cours', done: 'Terminée', cancelled: 'Annulée' };
 const KEYS = [['cars'], ['car'], ['dashboard'], ['trips'], ['trip'], ['activity']];
@@ -29,10 +30,14 @@ export function TripModal({ tripId, onClose }: { tripId: string; onClose: () => 
 	const trip = useQuery({ queryKey: ['trip', activeId], queryFn: () => get<Trip>(`/trips/${encodeURIComponent(activeId)}`), refetchInterval: 30_000 });
 	const cancel = useAction(() => post(`/trips/${encodeURIComponent(activeId)}/cancel`), { invalidate: KEYS, success: 'Réservation annulée' });
 	const t = trip.data;
-	const canCancel = t?.status === 'planned' && (t.user_id === me.id || me.role === 'admin');
+	const [editing, setEditing] = useState(false);
+	const mine = !!t && (t.user_id === me.id || me.role === 'admin');
+	const canCancel = mine && t.status === 'planned';
+	const canEdit = canCancel || (mine && t.status === 'ongoing');
+	if (editing && t) return <EditTripModal key={t.id} trip={t} onClose={() => setEditing(false)} />;
 
 	return (
-		<Modal open onClose={onClose} title={t ? `🚗 ${t.car_name}` : 'Détails du trajet'}>
+		<Modal open onClose={onClose} title={t ? <><Thing name="car" size={34} /> {t.car_name}</> : 'Détails du trajet'}>
 			{trip.isPending && <Loading />}
 			{trip.isError && <ErrorBox error={trip.error} retry={() => trip.refetch()} />}
 			{t && (
@@ -42,15 +47,15 @@ export function TripModal({ tripId, onClose }: { tripId: string; onClose: () => 
 						<span className="font-medium flex-1">{t.user_name}</span>
 						<span className={`badge ${t.status === 'cancelled' ? 'badge-error' : t.status === 'ongoing' ? 'badge-warning' : 'badge-ghost'}`}>{STATUS[t.status]}</span>
 					</div>
-					<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-						<dt className="text-base-content/60">Départ</dt>
+					<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 ">
+						<dt className="text-base-content/70">Départ</dt>
 						<dd>{fmt(t.start_at, 'EEEE d MMMM yyyy à HH:mm')}</dd>
-						<dt className="text-base-content/60">Retour prévu</dt>
+						<dt className="text-base-content/70">Retour prévu</dt>
 						<dd>{t.end_at ? fmt(t.end_at, 'EEEE d MMMM yyyy à HH:mm') : 'Non précisé'}</dd>
-						{t.returned_at && <><dt className="text-base-content/60">Rendue</dt><dd>{fmt(t.returned_at, 'EEEE d MMMM yyyy à HH:mm')}</dd></>}
-						<dt className="text-base-content/60">Pour</dt>
+						{t.returned_at && <><dt className="text-base-content/70">Rendue</dt><dd>{fmt(t.returned_at, 'EEEE d MMMM yyyy à HH:mm')}</dd></>}
+						<dt className="text-base-content/70">Pour</dt>
 						<dd className="whitespace-pre-wrap break-words">{t.reason || 'Non précisé'}</dd>
-						<dt className="text-base-content/60">Priorité</dt>
+						<dt className="text-base-content/70">Priorité</dt>
 						<dd><TripPriority priority={t.priority} /></dd>
 					</dl>
 					{t.public_transport_impossible && <p className="flex items-start gap-2 text-sm"><Bus size={17} className="shrink-0 mt-0.5" aria-hidden="true" /> Impossible en transports en commun</p>}
@@ -70,8 +75,9 @@ export function TripModal({ tripId, onClose }: { tripId: string; onClose: () => 
 						</div>
 					)}
 					<div className="flex flex-wrap gap-2 mt-1">
-						<Link to={`/cars/${t.car_id}`} className="btn btn-primary flex-1" onClick={onClose}>Voir la voiture</Link>
-						{canCancel && <button className="btn btn-error btn-soft" disabled={cancel.isPending} onClick={() => ask(cancelQuestion(t, me.id), () => cancel.mutate(), { yes: 'Oui, annuler', no: 'Non, la garder' })}><X size={16} /> Annuler la réservation</button>}
+						{canEdit && <button className="btn btn-primary flex-1" onClick={() => setEditing(true)}><Pencil size={18} /> {t.status === 'ongoing' ? 'Changer le retour' : 'Modifier'}</button>}
+						<Link to={`/cars/${t.car_id}`} className="btn flex-1" onClick={onClose}>Voir la voiture</Link>
+						{canCancel && <button className="btn btn-error btn-soft w-full" disabled={cancel.isPending} onClick={() => ask(cancelQuestion(t, me.id), () => cancel.mutate(), { yes: 'Oui, annuler', no: 'Non, la garder' })}><X size={16} /> Annuler la réservation</button>}
 					</div>
 				</div>
 			)}

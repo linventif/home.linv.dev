@@ -43,7 +43,7 @@ export function useHome(): { model: HomeModel; now: Date; query: ReturnType<type
 		model: {
 			rooms, names: NAMES,
 			tags: query.data ? homeTags(open, query.data, chores.data, me, now) : {},
-			cars: query.data?.cars.map((c) => ({ id: c.id, name: c.name, color: c.color, shape: carShape(c), away: !!c.current })) ?? [],
+			cars: query.data?.cars.map((c) => ({ id: c.id, name: c.name, color: c.color, shape: carShape(c), away: !!c.current, charge: c.charge })) ?? [],
 			outside: me.features.includes('house') ? me.house.equipment.map((kind) => ({ kind, label: kind === 'pool' && temp != null ? `${Math.round(temp)}°` : undefined })) : [],
 			roof: me.house.roof, look: lookAt(now), day: now.getDate(), mail: inbox.count,
 		},

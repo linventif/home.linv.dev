@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Fingerprint, Lock, LogOut, ShieldCheck } from 'lucide-react';
+import { Fingerprint, Lock, LogOut } from 'lucide-react';
 import { errorMessage } from '../lib/api';
 import { deviceName, passkeysSupported, registerPasskey, verifyWithPasskey } from '../lib/passkey';
 import { useLogout } from '../lib/hooks';
 import type { Me } from '../lib/types';
+import { Porch } from './Porch';
+import { Thing } from './Thing';
 import { Avatar } from './ui';
 
 function Screen({ children }: { children: React.ReactNode }) {
 	return (
-		<div className="min-h-dvh bg-base-200 flex flex-col items-center justify-center p-6 pt-safe">
-			<div className="card bg-base-100 shadow-xl w-full max-w-sm">
+		<Porch open={false}>
+			<div className="paper">
 				<div className="card-body items-center text-center gap-4">{children}</div>
 			</div>
-		</div>
+		</Porch>
 	);
 }
 
@@ -40,14 +42,14 @@ export function LockScreen({ me }: { me: Me }) {
 	return (
 		<Screen>
 			<div className="relative">
-				<Avatar userId={me.id} avatarAt={me.avatar_at} face={me.face} name={me.name} color={me.color} size="lg" />
+				<Avatar userId={me.id} avatarAt={me.avatar_at} face={me.face} name={me.name} color={me.color} size="xl" />
 				<span className="absolute -bottom-1 -right-1 bg-base-100 rounded-full p-1 shadow">
 					<Lock size={16} />
 				</span>
 			</div>
 			<div>
-				<h1 className="text-xl font-bold">Appli verrouillée</h1>
-				<p className="text-sm text-base-content/60">Bonjour {me.name.split(' ')[0]}, confirme que c'est bien toi.</p>
+				<h1 className="text-3xl leading-none">C’est bien toi ?</h1>
+				<p className="text-sm text-base-content/70">{me.name.split(' ')[0]}, pose ton doigt pour rentrer.</p>
 			</div>
 			<button className="btn btn-primary btn-lg w-full" onClick={unlock} disabled={busy} autoFocus>
 				{busy ? <span className="loading loading-spinner" /> : <Fingerprint />} Déverrouiller
@@ -82,9 +84,9 @@ export function PasskeyRequired({ me }: { me: Me }) {
 
 	return (
 		<Screen>
-			<ShieldCheck size={48} className="text-primary" />
+			<Thing name="key" size={72} />
 			<div>
-				<h1 className="text-xl font-bold">Sécurise ton compte</h1>
+				<h1 className="text-3xl leading-none">Sécurise ton compte</h1>
 				<p className="text-sm text-base-content/70 mt-1">
 					{me.name.split(' ')[0]}, la maison demande ton <b>empreinte</b> : tu te connecteras avec ton empreinte (ou le code de ton téléphone), sans
 					mot de passe. Ensuite, le mot de passe ne suffira plus pour entrer sur ton compte.

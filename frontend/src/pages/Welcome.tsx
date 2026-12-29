@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Download, KeyRound, RefreshCw } from 'lucide-react';
 import { homeStyle } from '../home/styles';
 import { useHome } from '../home/useHome';
 import { put } from '../lib/api';
@@ -14,6 +13,7 @@ import { useAndroidApp } from '../components/AndroidApp';
 import { IconChoice } from '../components/IconChoice';
 import { MyFace } from '../components/MyFace';
 import { ThemeChoice } from '../components/ThemeChoice';
+import { Thing } from '../components/Thing';
 import { Loading } from '../components/ui';
 
 // Only admins need these, once.
@@ -81,13 +81,13 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
 	const frame = { count: steps!.length, at };
 	return (
 		<Suspense fallback={<Loading />}>
-			{step === 'app' && <Screen {...frame} art={<Download size={64} />} title="Prends la vraie appli" text="Elle te prévient même téléphone en veille et se met à jour toute seule. Une fois téléchargée, ouvre maison.apk et connecte-toi."
+			{step === 'app' && <Screen {...frame} art={<Thing name="house" size={104} />} title="Prends la vraie appli" text="Elle te prévient même téléphone en veille et se met à jour toute seule. Une fois téléchargée, ouvre maison.apk et connecte-toi."
 				yes={<a href="/app/maison.apk" download className="btn btn-primary btn-xl">Télécharger l’appli</a>} no="Rester sur le site" onNo={next} />}
 			{step === 'members' && <Screen {...frame} title="Qui habite ici ?" text="Ajoute chaque personne avec son premier mot de passe. Tu pourras le faire plus tard dans les réglages." yes={<button className="btn btn-primary btn-xl" onClick={next}>Continuer</button>}><SetupMembers /></Screen>}
 			{step === 'house' && <Screen {...frame} wide title="Construis ta maison" text="Garde seulement ce qui vous sert. Tout le monde aura la même." yes={<button className="btn btn-primary btn-xl" disabled={houseReady.isPending} onClick={() => houseReady.mutate()}>C’est notre maison</button>}><SetupHouse /></Screen>}
-			{step === 'push' && <Screen {...frame} art={<Bell size={64} />} title="On te prévient ?" text="Seulement quand quelque chose t’attend : ta voiture, ton tour de poubelles, un message au salon." yes={<button className="btn btn-primary btn-xl" disabled={allow.isPending} onClick={() => allow.mutate()}>Oui, préviens-moi</button>} no="Pas maintenant" onNo={next} />}
-			{step === 'updates' && <Screen {...frame} art={<RefreshCw size={64} />} title="Toujours à jour" text="Dans l’écran qui s’ouvre, active l’autorisation pour Maison, puis reviens ici. L’appli se mettra à jour toute seule." yes={<button className="btn btn-primary btn-xl" onClick={() => void callNative('update.allow')}>Autoriser</button>} no="Pas maintenant" onNo={next} />}
-			{step === 'finger' && <Screen {...frame} art={<KeyRound size={64} />} title="Ton doigt fait la clé" text="La prochaine fois, ton empreinte ou le code du téléphone suffira pour entrer." yes={<button className="btn btn-primary btn-xl" disabled={addFinger.isPending} onClick={() => addFinger.mutate()}>Utiliser mon empreinte</button>} no="Pas maintenant" onNo={next} />}
+			{step === 'push' && <Screen {...frame} art={<Thing name="mailbox" size={104} />} title="On te prévient ?" text="Seulement quand quelque chose t’attend : ta voiture, ton tour de poubelles, un message au salon." yes={<button className="btn btn-primary btn-xl" disabled={allow.isPending} onClick={() => allow.mutate()}>Oui, préviens-moi</button>} no="Pas maintenant" onNo={next} />}
+			{step === 'updates' && <Screen {...frame} art={<Thing name="gear" size={104} />} title="Toujours à jour" text="Dans l’écran qui s’ouvre, active l’autorisation pour Maison, puis reviens ici. L’appli se mettra à jour toute seule." yes={<button className="btn btn-primary btn-xl" onClick={() => void callNative('update.allow')}>Autoriser</button>} no="Pas maintenant" onNo={next} />}
+			{step === 'finger' && <Screen {...frame} art={<Thing name="key" size={104} />} title="Ton doigt fait la clé" text="La prochaine fois, ton empreinte ou le code du téléphone suffira pour entrer." yes={<button className="btn btn-primary btn-xl" disabled={addFinger.isPending} onClick={() => addFinger.mutate()}>Utiliser mon empreinte</button>} no="Pas maintenant" onNo={next} />}
 			{step === 'face' && <Screen {...frame} title="Choisis ta tête" text="C’est elle que les autres verront. Tu pourras en changer quand tu veux." yes={<button className="btn btn-primary btn-xl" onClick={next}>{me.face || me.avatar_at ? 'Continuer' : 'Garder mon initiale'}</button>}><MyFace /></Screen>}
 			{step === 'taste' && <Screen {...frame} title="À ton goût" text="Rien d’obligatoire : sans choix, tu gardes ceux de la maison." yes={<button className="btn btn-primary btn-xl" onClick={next}>Continuer</button>}><ThemeChoice /><IconChoice /></Screen>}
 			{step === 'end' && <End {...frame} onEnter={finish} />}
@@ -104,7 +104,7 @@ function Screen({ count, at, art, title, text, children, yes, no, onNo, wide = f
 	return (
 		<div data-bar-top="" data-bar-bottom="" className="min-h-dvh bg-base-200 flex flex-col">
 			<div className={`flex-1 flex flex-col w-full mx-auto px-5 pt-[calc(2rem+env(safe-area-inset-top))] ${wide ? 'max-w-4xl' : 'max-w-md'} ${children ? '' : 'justify-center text-center items-center'}`}>
-				{art && <div className="size-36 rounded-full bg-primary text-primary-content grid place-items-center mb-8" aria-hidden="true">{art}</div>}
+				{art && <div className="size-44 rounded-full bg-[#f6e3c5] grid place-items-center mb-8 empty-art" aria-hidden="true">{art}</div>}
 				<h1 className="text-4xl font-bold">{title}</h1>
 				<p className="text-lg text-base-content/75 mt-2 mb-5">{text}</p>
 				{children}

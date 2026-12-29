@@ -15,7 +15,7 @@ export class Broken extends Component<{ children: ReactNode }, { error: Error | 
 					<p>Rien n’est perdu. Recharge la page ; si ça recommence, préviens l’admin de la maison.</p>
 					{/* A full load, from the start: the page itself may be what fails. */}
 					<a href="/" className="btn btn-primary btn-lg w-full">Recharger</a>
-					<code className="text-xs text-base-content/60 break-all">{this.state.error.message}</code>
+					<code className="text-xs text-base-content/70 break-all">{this.state.error.message}</code>
 				</div>
 			</div>
 		);

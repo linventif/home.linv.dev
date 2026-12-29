@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { Thing } from './Thing';
 import { useQuery } from '@tanstack/react-query';
-import { Download, RefreshCw, Smartphone } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { callNative, isAndroid, isNativeApp } from '../lib/native';
 import { isStandalone } from '../lib/install';
 
@@ -31,9 +32,9 @@ export function AndroidApp({ dismissible }: { dismissible: boolean }) {
 	const [started, setStarted] = useState(false);
 	if (hidden) return null;
 	return (
-		<section className="card bg-base-100 border border-primary/30" aria-label="Appli Android">
+		<section className="card paper hot" aria-label="Appli Android">
 			<div className="card-body p-4 gap-3">
-				<h2 className="font-semibold flex items-center gap-2"><Smartphone size={18} className="text-primary shrink-0" /> Maison a sa vraie appli Android</h2>
+				<h2 className="text-xl flex items-center gap-2"><Thing name="house" size={36} /> Maison a sa vraie appli Android</h2>
 				{started ? (
 					<ol className="list-decimal pl-5 text-sm space-y-1">
 						<li>Ouvre <b>maison.apk</b> depuis la notification de téléchargement.</li>
@@ -68,9 +69,9 @@ export function AutoUpdatePermission() {
 	});
 	if (!status.data?.needsPermission) return null;
 	return (
-		<section className="card bg-base-100 border border-primary/30" aria-label="Mises à jour automatiques">
+		<section className="card paper hot" aria-label="Mises à jour automatiques">
 			<div className="card-body p-4 gap-3">
-				<h2 className="font-semibold flex items-center gap-2"><RefreshCw size={18} className="text-primary shrink-0" /> Mises à jour automatiques</h2>
+				<h2 className="text-xl flex items-center gap-2"><Thing name="house" size={36} /> Mises à jour automatiques</h2>
 				<p className="text-sm text-base-content/70">Active l’autorisation pour Maison dans l’écran qui s’ouvre. L’appli se mettra ensuite à jour toute seule, sans rien te demander.</p>
 				<button className="btn btn-primary btn-sm self-start" onClick={() => void callNative('update.allow')}>Autoriser</button>
 			</div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Fingerprint, X } from 'lucide-react';
 import { useAction } from '../lib/hooks';
+import { Thing } from './Thing';
 import { deviceName, passkeysSupported, registerPasskey } from '../lib/passkey';
 import type { Me } from '../lib/types';
 
@@ -31,7 +32,7 @@ export function PasskeyPrompt({ me }: { me: Me }) {
 
 	const add = useAction(() => registerPasskey(deviceName()), {
 		invalidate: [['me'], ['passkeys']],
-		success: 'C’est fait : la prochaine fois, ton empreinte suffira 👆',
+		success: 'C’est fait : la prochaine fois, ton empreinte suffira',
 	});
 
 	if (me.passkeys > 0 || dismissed || !deviceOk) return null;
@@ -46,25 +47,25 @@ export function PasskeyPrompt({ me }: { me: Me }) {
 	};
 
 	return (
-		<div className="card bg-primary text-primary-content shadow-md mb-4">
+		<div className="card paper hot">
 			<div className="card-body p-4 gap-3">
 				<div className="flex items-start gap-3">
-					<Fingerprint size={28} className="shrink-0 mt-0.5" />
+					<Thing name="key" size={44} />
 					<div className="flex-1">
-						<h2 className="font-semibold">Connecte-toi à l'empreinte</h2>
-						<p className="text-sm opacity-90">
+						<h2 className="text-xl leading-tight">Connecte-toi à l'empreinte</h2>
+						<p className="text-base-content/75 mt-0.5">
 							Plus besoin de taper ton mot de passe : ton empreinte, ou le code du téléphone, suffit.
 						</p>
 					</div>
-					<button className="btn btn-ghost btn-xs btn-circle text-primary-content hover:bg-white/15 border-0" onClick={later} aria-label="Masquer">
+					<button className="btn btn-ghost btn-xs btn-circle" onClick={later} aria-label="Masquer">
 						<X size={16} />
 					</button>
 				</div>
 				<div className="flex gap-2 justify-end">
-					<button className="btn btn-sm btn-ghost text-primary-content hover:bg-white/15 border-0" onClick={later}>
+					<button className="btn btn-sm btn-ghost" onClick={later}>
 						Plus tard
 					</button>
-					<button className="btn btn-sm bg-white text-primary border-0" onClick={() => add.mutate()} disabled={add.isPending}>
+					<button className="btn btn-sm btn-primary" onClick={() => add.mutate()} disabled={add.isPending}>
 						{add.isPending ? <span className="loading loading-spinner loading-sm" /> : <Fingerprint size={16} />} Activer
 					</button>
 				</div>

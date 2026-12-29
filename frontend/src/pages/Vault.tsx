@@ -8,16 +8,17 @@ import { useMe } from '../lib/hooks';
 import type { VaultEntry } from '../lib/types';
 import { useToast } from '../components/toast';
 import { useVerified, type WithVerify } from '../components/verified';
+import { Thing, type ThingName } from '../components/Thing';
 import { Choice, Empty, ErrorBox, Fab, Field, Loading, Modal, More, PageHeader } from '../components/ui';
 
 const KEY = ['vault'];
 
-const KINDS: Record<VaultEntry['kind'], { label: string; emoji: string; example: string; userLabel: string; secretLabel: string }> = {
-	password: { label: 'Mot de passe', emoji: '🔑', example: 'Netflix, impôts…', userLabel: 'Identifiant ou e-mail', secretLabel: 'Mot de passe' },
-	code: { label: 'Code', emoji: '🔢', example: 'Portail, alarme…', userLabel: 'Pour quoi ?', secretLabel: 'Code' },
-	wifi: { label: 'Wifi', emoji: '📶', example: 'Wifi de la maison', userLabel: 'Nom du réseau', secretLabel: 'Mot de passe du wifi' },
-	link: { label: 'Lien', emoji: '🔗', example: 'Site de l’école…', userLabel: 'Identifiant', secretLabel: 'Mot de passe' },
-	note: { label: 'Note', emoji: '📝', example: 'Numéro du plombier…', userLabel: 'Sous-titre', secretLabel: 'Contenu caché' },
+const KINDS: Record<VaultEntry['kind'], { label: string; art: ThingName; example: string; userLabel: string; secretLabel: string }> = {
+	password: { label: 'Mot de passe', art: 'key', example: 'Netflix, impôts…', userLabel: 'Identifiant ou e-mail', secretLabel: 'Mot de passe' },
+	code: { label: 'Code', art: 'keypad', example: 'Portail, alarme…', userLabel: 'Pour quoi ?', secretLabel: 'Code' },
+	wifi: { label: 'Wifi', art: 'wifi', example: 'Wifi de la maison', userLabel: 'Nom du réseau', secretLabel: 'Mot de passe du wifi' },
+	link: { label: 'Lien', art: 'globe', example: 'Site de l’école…', userLabel: 'Identifiant', secretLabel: 'Mot de passe' },
+	note: { label: 'Note', art: 'note', example: 'Numéro du plombier…', userLabel: 'Sous-titre', secretLabel: 'Contenu caché' },
 };
 
 export default function Vault() {
@@ -44,13 +45,13 @@ export default function Vault() {
 				<Search size={16} className="opacity-50" />
 				<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Chercher…" type="search" />
 			</label>
-			<div className="flex gap-1.5 overflow-x-auto pb-2 mb-3 -mx-4 px-4">
-				<button className={`btn btn-xs rounded-full ${kind === null ? 'btn-primary' : ''}`} onClick={() => setKind(null)}>
+			<div className="strip mb-3">
+				<button className={`btn btn-sm rounded-full ${kind === null ? 'btn-primary' : ''}`} onClick={() => setKind(null)}>
 					Tout
 				</button>
 				{Object.entries(KINDS).map(([k, v]) => (
-					<button key={k} className={`btn btn-xs rounded-full whitespace-nowrap ${kind === k ? 'btn-primary' : ''}`} onClick={() => setKind(kind === k ? null : k)}>
-						{v.emoji} {v.label}
+					<button key={k} className={`btn btn-sm rounded-full whitespace-nowrap pl-2 ${kind === k ? 'btn-primary' : ''}`} onClick={() => setKind(kind === k ? null : k)}>
+						<Thing name={v.art} size={24} /> {v.label}
 					</button>
 				))}
 			</div>
@@ -58,11 +59,11 @@ export default function Vault() {
 			{entries.isPending && <Loading />}
 			{entries.isError && <ErrorBox error={entries.error} retry={() => entries.refetch()} />}
 			{entries.data?.length === 0 && (
-				<Empty icon="🗝️" title="Aucun code pour l’instant">
+				<Empty art="key" title="Aucun code pour l’instant">
 					<p className="text-sm">Wifi, code du portail, compte Netflix commun, liens utiles…</p>
 				</Empty>
 			)}
-			<div className="grid gap-3 sm:grid-cols-2">
+			<div className="grid gap-4 sm:grid-cols-2 deal">
 				{list.map((e) => (
 					<EntryCard key={e.id} entry={e} withVerify={withVerify} onEdit={() => setEditing(e)} isFamily={me.group === 'family'} />
 				))}
@@ -113,7 +114,7 @@ function EntryCard({ entry: e, withVerify, onEdit, isFamily }: { entry: VaultEnt
 		if (v == null) return;
 		try {
 			await navigator.clipboard.writeText(v);
-			toast('Copié 📋 (pense à ne pas le coller n’importe où)');
+			toast('Copié. Pense à ne pas le coller n’importe où');
 		} catch {
 			show(v);
 			toast('Copie impossible : le secret est affiché', 'info');
@@ -121,15 +122,15 @@ function EntryCard({ entry: e, withVerify, onEdit, isFamily }: { entry: VaultEnt
 	};
 
 	return (
-		<div className="card bg-base-100 border border-base-300">
-			<div className="card-body p-4 gap-2">
+		<div className="paper">
+			<div className="card-body p-4 gap-2.5">
 				<div className="flex items-start gap-3">
-					<div className="text-2xl w-10 h-10 grid place-items-center rounded-xl bg-base-200 shrink-0">{k.emoji}</div>
+					<div className="size-14 grid place-items-center rounded-2xl bg-[#f6e3c5] shrink-0"><Thing name={k.art} size={38} /></div>
 					<div className="min-w-0 flex-1">
-						<div className="font-semibold flex items-center gap-1.5 flex-wrap">
+						<div className="text-xl leading-tight font-bold flex items-center gap-1.5 flex-wrap">
 							{e.title}
-							{e.protected && e.has_secret && <Lock size={13} className="text-warning" aria-label="Protégé par empreinte" />}
-							{e.pinned && <Pin size={13} className="opacity-50" />}
+							{e.protected && e.has_secret && <Lock size={16} className="text-secondary" aria-label="Protégé par empreinte" />}
+							{e.pinned && <Pin size={16} className="opacity-50" />}
 							{isFamily && e.audience === 'all' && (
 								<span className="badge badge-xs badge-ghost gap-1" title="Visible aussi par l’entourage">
 									<Users size={10} /> entourage
@@ -143,23 +144,23 @@ function EntryCard({ entry: e, withVerify, onEdit, isFamily }: { entry: VaultEnt
 							</a>
 						)}
 					</div>
-					<button className="btn btn-ghost btn-xs btn-circle" onClick={onEdit} aria-label="Modifier">
-						<Pencil size={14} />
+					<button className="btn btn-ghost btn-sm btn-circle -mr-1.5 -mt-1" onClick={onEdit} aria-label="Modifier">
+						<Pencil size={18} />
 					</button>
 				</div>
 				{e.has_secret && (
-					<div className="flex items-center gap-2 rounded-box bg-base-200 px-3 py-2">
-						<code className="flex-1 min-w-0 break-all text-sm">{secret ?? '••••••••••'}</code>
-						<button className="btn btn-ghost btn-xs btn-circle" onClick={reveal} disabled={busy} aria-label={secret ? 'Masquer' : 'Afficher'}>
-							{busy ? <span className="loading loading-spinner loading-xs" /> : secret ? <EyeOff size={15} /> : e.protected ? <Fingerprint size={15} /> : <Eye size={15} />}
+					<div className={`keypad ${secret ? 'open' : ''}`}>
+						<code className="flex-1 min-w-0 break-all">{secret ?? '••••••••••'}</code>
+						<button className="btn btn-ghost btn-sm btn-circle" onClick={reveal} disabled={busy} aria-label={secret ? 'Masquer' : 'Afficher'}>
+							{busy ? <span className="loading loading-spinner loading-xs" /> : secret ? <EyeOff size={22} /> : e.protected ? <Fingerprint size={22} /> : <Eye size={22} />}
 						</button>
-						<button className="btn btn-ghost btn-xs btn-circle" onClick={copy} disabled={busy} aria-label="Copier">
-							<Copy size={15} />
+						<button className="btn btn-ghost btn-sm btn-circle" onClick={copy} disabled={busy} aria-label="Copier">
+							<Copy size={20} />
 						</button>
 					</div>
 				)}
 				{e.notes && <p className="text-sm text-base-content/70 whitespace-pre-wrap">{e.notes}</p>}
-				<div className="text-xs text-base-content/50">
+				<div className="text-xs text-base-content/65">
 					{e.updated_by_name} · {ago(e.updated_at)}
 				</div>
 			</div>
@@ -255,7 +256,7 @@ function EntryModal({ entry, withVerify, onClose }: { entry: VaultEntry | null; 
 					save();
 				}}
 			>
-				<Choice label="C’est quoi ?" options={Object.entries(KINDS).map(([value, v]) => ({ value: value as VaultEntry['kind'], label: `${v.emoji} ${v.label}` }))} value={kind} onChange={changeKind} required />
+				<Choice label="C’est quoi ?" options={Object.entries(KINDS).map(([value, v]) => ({ value: value as VaultEntry['kind'], label: v.label }))} value={kind} onChange={changeKind} required />
 				<Field label="Son nom">
 					<input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={k.example} required />
 				</Field>

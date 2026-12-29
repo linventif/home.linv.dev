@@ -16,7 +16,7 @@ export function DeviceAlertRules({ rules, onChange, disabled = false }: { rules:
 			<legend className="fieldset-legend">Alertes automatiques</legend>
 			<p className="text-sm text-base-content/70 mb-2">Quand l’appareil envoie cet événement, tous les membres voient une alerte et peuvent recevoir une notification.</p>
 			<div className="flex min-w-0 flex-col gap-3">
-				{rules.length === 0 && <p className="text-sm text-base-content/50">Aucune alerte automatique configurée.</p>}
+				{rules.length === 0 && <p className="text-sm text-base-content/65">Aucune alerte automatique configurée.</p>}
 				{rules.map((rule, index) => (
 					<fieldset key={index} aria-label={`Alerte automatique ${index + 1}`} className="min-w-0 rounded-box bg-base-200 p-3">
 						<div className="flex items-center justify-between gap-2">

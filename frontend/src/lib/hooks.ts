@@ -48,15 +48,15 @@ export function useMembers() {
  */
 export function useAction<TVars = void, TResult = unknown>(
 	fn: (vars: TVars) => Promise<TResult>,
-	opts: { invalidate?: QueryKey[]; success?: string | ((r: TResult) => string); onSuccess?: (r: TResult) => void } = {},
+	opts: { invalidate?: QueryKey[]; success?: string | ((r: TResult, vars: TVars) => string); onSuccess?: (r: TResult) => void } = {},
 ) {
 	const qc = useQueryClient();
 	const toast = useToast();
 	return useMutation({
 		mutationFn: fn,
-		onSuccess: (r) => {
+		onSuccess: (r, vars) => {
 			for (const key of opts.invalidate ?? []) qc.invalidateQueries({ queryKey: key });
-			const msg = typeof opts.success === 'function' ? opts.success(r) : opts.success;
+			const msg = typeof opts.success === 'function' ? opts.success(r, vars) : opts.success;
 			if (msg) toast(msg);
 			opts.onSuccess?.(r);
 		},

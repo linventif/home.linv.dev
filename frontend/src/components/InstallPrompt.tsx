@@ -1,3 +1,4 @@
+import { Thing } from './Thing';
 import { useEffect, useState } from 'react';
 import { Check, Download, Smartphone } from 'lucide-react';
 import { errorMessage } from '../lib/api';
@@ -84,9 +85,9 @@ function HomeScreenPrompt({ autoOpen }: { autoOpen: boolean }) {
 	if (isInstalled || !checkedOnce) return null;
 	return (
 		<>
-			<section className="card bg-base-100 border border-primary/30" aria-label="Installation de Maison">
+			<section className="card paper hot" aria-label="Installation de Maison">
 				<div className="card-body p-4 gap-3">
-					<h2 className="font-semibold flex items-center gap-2"><Smartphone size={18} className="text-primary shrink-0" /> Maison sur ton écran d’accueil</h2>
+					<h2 className="text-xl flex items-center gap-2"><Thing name="house" size={36} /> Maison sur ton écran d’accueil</h2>
 					<p className="text-sm text-base-content/70">
 						{installationPending ? 'Installation demandée. Termine-la, puis ouvre Maison depuis sa nouvelle icône.' : 'Ajoute l’icône de Maison pour ouvrir l’appli directement, comme les autres applications.'}
 					</p>

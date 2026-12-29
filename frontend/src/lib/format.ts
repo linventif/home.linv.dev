@@ -1,5 +1,6 @@
 import { addDays, format, formatDistanceToNowStrict, isSameDay, isToday, isTomorrow, isYesterday, startOfDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
+import type { ThingName } from '../components/Thing';
 
 export const fmt = (d: Date | string, pattern: string) => format(new Date(d), pattern, { locale: fr });
 
@@ -34,7 +35,7 @@ export function range(start: string, end: string | null, allDay = false): string
 	return `${dayTime(start)} → ${dayTime(end)}`;
 }
 
-export const ago = (d: Date | string) => `il y a ${formatDistanceToNowStrict(new Date(d), { locale: fr })}`;
+export const ago = (d: Date | string) => Date.now() - +new Date(d) < 60_000 ? 'à l’instant' : `il y a ${formatDistanceToNowStrict(new Date(d), { locale: fr })}`;
 export const inDelay = (d: Date | string) => `dans ${formatDistanceToNowStrict(new Date(d), { locale: fr })}`;
 
 /** Valeur d'un <input type="datetime-local"> (heure locale du téléphone). */
@@ -59,27 +60,27 @@ export function initials(name: string | null | undefined): string {
 		.join('');
 }
 
-export const ISSUE_CATEGORIES: Record<string, { label: string; emoji: string }> = {
-	cleaning: { label: 'Ménage', emoji: '🧹' },
-	kitchen: { label: 'Cuisine', emoji: '🍽️' },
-	bathroom: { label: 'Salle de bain', emoji: '🚿' },
-	breakdown: { label: 'Panne', emoji: '🔧' },
-	supplies: { label: 'À racheter', emoji: '🛒' },
-	garden: { label: 'Jardin', emoji: '🌿' },
-	pool: { label: 'Piscine', emoji: '🏊' },
-	car: { label: 'Voiture', emoji: '🚗' },
-	other: { label: 'Autre', emoji: '📌' },
+export const ISSUE_CATEGORIES: Record<string, { label: string; art: ThingName }> = {
+	cleaning: { label: 'Ménage', art: 'broom' },
+	kitchen: { label: 'Cuisine', art: 'plate' },
+	bathroom: { label: 'Salle de bain', art: 'shower' },
+	breakdown: { label: 'Panne', art: 'wrench' },
+	supplies: { label: 'À racheter', art: 'basket' },
+	garden: { label: 'Jardin', art: 'leaf' },
+	pool: { label: 'Piscine', art: 'swim' },
+	car: { label: 'Voiture', art: 'car' },
+	other: { label: 'Autre', art: 'pin' },
 };
 
-export const EVENT_CATEGORIES: Record<string, { label: string; emoji: string }> = {
-	work: { label: 'Travail', emoji: '💼' },
-	school: { label: 'Cours', emoji: '🎓' },
-	sport: { label: 'Sport', emoji: '⚽' },
-	health: { label: 'Santé', emoji: '🩺' },
-	personal: { label: 'Perso', emoji: '🙂' },
-	family: { label: 'Famille', emoji: '👨‍👩‍👧' },
-	travel: { label: 'Voyage', emoji: '✈️' },
-	other: { label: 'Autre', emoji: '📌' },
+export const EVENT_CATEGORIES: Record<string, { label: string; art: ThingName }> = {
+	work: { label: 'Travail', art: 'briefcase' },
+	school: { label: 'Cours', art: 'school' },
+	sport: { label: 'Sport', art: 'ball' },
+	health: { label: 'Santé', art: 'health' },
+	personal: { label: 'Perso', art: 'smile' },
+	family: { label: 'Famille', art: 'family' },
+	travel: { label: 'Voyage', art: 'plane' },
+	other: { label: 'Autre', art: 'pin' },
 };
 
 export const RECURRENCES: Record<string, string> = {
@@ -104,19 +105,19 @@ export const STATUSES: Record<string, { label: string; badge: string }> = {
 export const COLORS = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22c55e', '#0ea5e9', '#64748b'];
 
 /** Rayons, dans l'ordre d'un parcours de magasin. */
-export const SHOPPING_CATEGORIES: Record<string, { label: string; emoji: string }> = {
-	produce: { label: 'Fruits & légumes', emoji: '🥕' },
-	bakery: { label: 'Boulangerie', emoji: '🥖' },
-	fresh: { label: 'Frais & crèmerie', emoji: '🧀' },
-	meat: { label: 'Viande & poisson', emoji: '🥩' },
-	grocery: { label: 'Épicerie', emoji: '🥫' },
-	frozen: { label: 'Surgelés', emoji: '🧊' },
-	drinks: { label: 'Boissons', emoji: '🥤' },
-	hygiene: { label: 'Hygiène', emoji: '🧴' },
-	household: { label: 'Maison & ménage', emoji: '🧽' },
-	baby: { label: 'Bébé', emoji: '🍼' },
-	pets: { label: 'Animaux', emoji: '🐾' },
-	other: { label: 'Autre', emoji: '🛒' },
+export const SHOPPING_CATEGORIES: Record<string, { label: string; art: ThingName }> = {
+	produce: { label: 'Fruits & légumes', art: 'carrot' },
+	bakery: { label: 'Boulangerie', art: 'bread' },
+	fresh: { label: 'Frais & crèmerie', art: 'cheese' },
+	meat: { label: 'Viande & poisson', art: 'fish' },
+	grocery: { label: 'Épicerie', art: 'can' },
+	frozen: { label: 'Surgelés', art: 'ice' },
+	drinks: { label: 'Boissons', art: 'drink' },
+	hygiene: { label: 'Hygiène', art: 'soap' },
+	household: { label: 'Maison & ménage', art: 'sponge' },
+	baby: { label: 'Bébé', art: 'bottle' },
+	pets: { label: 'Animaux', art: 'paw' },
+	other: { label: 'Autre', art: 'basket' },
 };
 
 export function fileSize(bytes: number | null): string {
@@ -126,16 +127,16 @@ export function fileSize(bytes: number | null): string {
 	return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
 }
 
-export const DEVICE_KINDS: Record<string, { label: string; emoji: string }> = {
-	pool: { label: 'Piscine', emoji: '🏊' },
-	garden: { label: 'Potager, arrosage', emoji: '🌱' },
-	solar: { label: 'Panneaux solaires', emoji: '☀️' },
-	sensor: { label: 'Capteur', emoji: '🌡️' },
-	switch: { label: 'Prise / relais', emoji: '🔌' },
-	light: { label: 'Lumière', emoji: '💡' },
-	heating: { label: 'Chauffage', emoji: '🔥' },
-	camera: { label: 'Caméra', emoji: '📷' },
-	other: { label: 'Autre', emoji: '📟' },
+export const DEVICE_KINDS: Record<string, { label: string; art: ThingName }> = {
+	pool: { label: 'Piscine', art: 'swim' },
+	garden: { label: 'Potager, arrosage', art: 'plant' },
+	solar: { label: 'Panneaux solaires', art: 'solar' },
+	sensor: { label: 'Capteur', art: 'thermometer' },
+	switch: { label: 'Prise / relais', art: 'plug' },
+	light: { label: 'Lumière', art: 'bulb' },
+	heating: { label: 'Chauffage', art: 'fire' },
+	camera: { label: 'Caméra', art: 'camera' },
+	other: { label: 'Autre', art: 'device' },
 };
 
 export const COMMAND_STATUS: Record<string, { label: string; badge: string }> = {
@@ -146,15 +147,15 @@ export const COMMAND_STATUS: Record<string, { label: string; badge: string }> = 
 	expired: { label: 'Expirée', badge: 'badge-ghost' },
 };
 
-export const LOCATIONS: Record<string, { label: string; emoji: string }> = {
-	fridge: { label: 'Frigo', emoji: '🧊' },
-	freezer: { label: 'Congélateur', emoji: '❄️' },
-	pantry: { label: 'Placard', emoji: '🗄️' },
-	cellar: { label: 'Cave / cellier', emoji: '🍷' },
-	bathroom: { label: 'Salle de bain', emoji: '🛁' },
-	cleaning: { label: 'Produits ménagers', emoji: '🧽' },
-	garage: { label: 'Garage', emoji: '🔧' },
-	other: { label: 'Autre', emoji: '📦' },
+export const LOCATIONS: Record<string, { label: string; art: ThingName }> = {
+	fridge: { label: 'Frigo', art: 'fridge' },
+	freezer: { label: 'Congélateur', art: 'freezer' },
+	pantry: { label: 'Placard', art: 'cupboard' },
+	cellar: { label: 'Cave / cellier', art: 'wine' },
+	bathroom: { label: 'Salle de bain', art: 'bath' },
+	cleaning: { label: 'Produits ménagers', art: 'sponge' },
+	garage: { label: 'Garage', art: 'wrench' },
+	other: { label: 'Autre', art: 'box' },
 };
 
 export function qty(q: number, unit: string | null): string {

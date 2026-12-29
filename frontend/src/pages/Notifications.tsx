@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { CalendarClock, Check, MessageCircle } from 'lucide-react';
+import { CalendarClock, Check } from 'lucide-react';
 import { post } from '../lib/api';
 import { ago, dayTime } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
@@ -12,6 +12,7 @@ import { IotAlerts } from '../components/IotAlerts';
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { PushPrompt } from '../components/PushPrompt';
 import { TripModal } from '../components/TripModal';
+import { Thing } from '../components/Thing';
 import { Avatar, Empty, ErrorBox, Loading, More, PageHeader } from '../components/ui';
 import { IssueRow } from './Issues';
 
@@ -29,8 +30,8 @@ export default function Notifications() {
 		if (!n.read_at) read.mutate([n.id]);
 	};
 	return (
-		<div className="flex flex-col gap-4">
-			<PageHeader title="Boîte aux lettres" />
+		<div className="flex flex-col gap-4 deal">
+			<PageHeader title="Boîte aux lettres" subtitle={inbox.loading || inbox.failed ? undefined : inbox.count ? `Tu as ${inbox.count} chose${inbox.count > 1 ? 's' : ''} à voir` : 'Rien pour toi, profite !'} />
 			{inbox.failed && <ErrorBox error={inbox.failed.error} retry={() => inbox.failed?.refetch()} />}
 			{inbox.loading && <Loading />}
 			<IotAlerts query={alerts} />
@@ -38,14 +39,14 @@ export default function Notifications() {
 			{inbox.cars.length > 0 && (
 				<section className="flex flex-col gap-2">
 					<div className="flex items-center justify-between gap-2">
-						<h2 className="font-bold text-xl">Voitures</h2>
+						<h2 className="text-xl">Voitures</h2>
 						{inbox.cars.length > 1 && <button className="btn btn-ghost btn-sm" disabled={read.isPending} onClick={() => read.mutate(inbox.cars.map((n) => n.id))}>Tout est vu</button>}
 					</div>
 					{inbox.cars.map((n) => (
-						<article key={n.id} className="rounded-box bg-base-100 border border-base-300 p-4">
-							<h3 className="font-bold text-lg">{n.title}</h3>
+						<article key={n.id} className="letter">
+							<h3 className="text-xl leading-tight">{n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')}</h3>
 							<p className="mt-1 whitespace-pre-wrap break-words">{n.body}</p>
-							<p className="text-sm text-base-content/60 mt-1">{dayTime(n.created_at)}</p>
+							<p className="text-sm text-base-content/70 mt-1">{dayTime(n.created_at)}</p>
 							<div className="flex flex-wrap gap-2 mt-3">
 								<button className="btn btn-primary" onClick={() => openTrip(n)}><CalendarClock size={18} /> Voir</button>
 								<button className="btn" disabled={read.isPending} onClick={() => read.mutate([n.id])}><Check size={18} /> C’est vu</button>
@@ -56,21 +57,21 @@ export default function Notifications() {
 			)}
 			{inbox.chores.length > 0 && (
 				<section className="flex flex-col gap-2">
-					<h2 className="font-bold text-xl">C’est ton tour</h2>
+					<h2 className="text-xl">C’est ton tour</h2>
 					<ChoreList chores={inbox.chores} today={inbox.today} />
 				</section>
 			)}
 			{inbox.issues.length > 0 && (
 				<section className="flex flex-col gap-2">
-					<h2 className="font-bold text-xl">Soucis pour toi</h2>
+					<h2 className="text-xl">Soucis pour toi</h2>
 					{inbox.issues.map((i) => <IssueRow key={i.id} issue={i} />)}
 				</section>
 			)}
-			{!inbox.loading && !inbox.failed && inbox.count === 0 && <Empty icon="📭" title="Rien ne t’attend" />}
+			{!inbox.loading && !inbox.failed && inbox.count === 0 && <Empty art="mailbox" title="Rien ne t’attend" />}
 
 			{chat && (
-				<Link to="/chat" className="btn btn-lg h-auto py-3 justify-start font-medium">
-					<MessageCircle size={22} /> {unread ? `${unread} message${unread > 1 ? 's' : ''} au salon` : 'Les nouvelles sont au salon'}
+				<Link to="/chat" className="btn btn-lg h-auto py-3 justify-start">
+					<Thing name="sofa" size={34} /> {unread ? `${unread} message${unread > 1 ? 's' : ''} au salon` : 'Les nouvelles sont au salon'}
 				</Link>
 			)}
 			<PushPrompt />
@@ -79,13 +80,13 @@ export default function Notifications() {
 
 			{!chat && (inbox.dashboard?.activity.length ?? 0) > 0 && (
 				<section className="flex flex-col gap-2">
-					<h2 className="font-bold text-xl">Dernières nouvelles</h2>
-					<ul className="flex flex-col gap-2.5">
+					<h2 className="text-xl">Dernières nouvelles</h2>
+					<ul className="paper rows [&>li]:px-3 [&>li]:py-2">
 						{inbox.dashboard!.activity.map((a) => (
 							<li key={a.id} className="flex items-center gap-3">
 								<Avatar userId={a.user_id} name={a.user_name} color={a.user_color} size="xs" />
 								<span className="flex-1 min-w-0"><b>{a.user_name ?? 'Quelqu’un'}</b> {a.summary}</span>
-								<span className="text-sm text-base-content/60 shrink-0">{ago(a.created_at)}</span>
+								<span className="text-sm text-base-content/70 shrink-0">{ago(a.created_at)}</span>
 							</li>
 						))}
 					</ul>
@@ -93,7 +94,7 @@ export default function Notifications() {
 			)}
 			{inbox.seenCars.length > 0 && (
 				<More label="Déjà vues">
-					<ul className="flex flex-col divide-y divide-base-300">
+					<ul className="flex flex-col rows">
 						{inbox.seenCars.slice(0, 30).map((n) => (
 							<li key={n.id}>
 								<button className="w-full text-left py-3" onClick={() => openTrip(n)}><b className="font-medium">{n.title}</b><span className="block text-sm text-base-content/65">{n.body}</span></button>

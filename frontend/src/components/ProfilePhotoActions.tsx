@@ -28,7 +28,7 @@ export function ProfilePhotoActions({ hasPhoto }: { hasPhoto: boolean }) {
 				</button>
 				{hasPhoto && <button type="button" className="btn btn-sm btn-ghost text-error" onClick={() => remove.mutate()} disabled={busy}><Trash2 size={16} /> Supprimer la photo</button>}
 			</div>
-			<p className="text-xs text-base-content/60">La photo est recadrée en carré au centre.</p>
+			<p className="text-xs text-base-content/70">La photo est recadrée en carré au centre.</p>
 		</div>
 	);
 }

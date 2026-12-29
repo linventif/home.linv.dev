@@ -13,12 +13,12 @@ const LAST_REASON = 'maison-last-reason';
 const USUAL = ['work', 'appointment', 'shopping', 'leisure'];
 
 /** What a trip needs besides its times. */
-export function useTripDetails(from?: Trip) {
+export function useTripDetails(from?: Trip, editing = false) {
 	const [reasonId, setReasonId] = useState(from?.reason_id ?? '');
 	const [reason, setReason] = useState(from?.reason ?? '');
 	const [noTransport, setNoTransport] = useState(from?.public_transport_impossible ?? false);
 	const [destination, setDestination] = useState(from?.destination ?? '');
-	const [note, setNote] = useState('');
+	const [note, setNote] = useState(editing ? from?.note ?? '' : '');
 	return {
 		reasonId, setReasonId, reason, setReason, noTransport, setNoTransport, destination, setDestination, note, setNote,
 		body: () => {
@@ -46,7 +46,7 @@ export function CarTripFields({ trip: t }: { trip: ReturnType<typeof useTripDeta
 					<input className="input w-full" aria-label="C’est quoi ?" value={t.reason} onChange={(e) => t.setReason(e.target.value)} maxLength={160} placeholder="Cours de piano, aider un proche…" required pattern=".*\S.*" />
 				</Field>
 			)}
-			<More open={t.noTransport || !!t.destination}>
+			<More open={t.noTransport || !!t.destination || !!t.note}>
 				<label className="flex items-center gap-3 cursor-pointer min-h-11">
 					<input type="checkbox" className="checkbox checkbox-primary shrink-0" checked={t.noTransport} onChange={(e) => t.setNoTransport(e.target.checked)} />
 					<span>Impossible en transports en commun</span>

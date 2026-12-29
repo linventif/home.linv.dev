@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { differenceInHours } from 'date-fns';
-import { Power, Thermometer, Waves } from 'lucide-react';
+import { Power } from 'lucide-react';
 import { get } from '../lib/api';
 import { ago, fmt } from '../lib/format';
 import type { Device, HomeOverview, PoolReading } from '../lib/types';
 import { DeviceCard } from '../components/DeviceCard';
 import { useIotAlerts } from '../lib/inbox';
 import { IotAlerts } from '../components/IotAlerts';
+import { Thing } from '../components/Thing';
 import { Empty, ErrorBox, Loading, PageHeader } from '../components/ui';
 
 const MODE: Record<string, string> = { AUTO: 'Automatique', ON: 'Forcée allumée', OFF: 'Forcée éteinte' };
@@ -18,16 +19,16 @@ export function PoolSummary({ home, compact = false }: { home: HomeOverview; com
 	if (!p)
 		return (
 			<div className="alert alert-soft text-sm">
-				🏊 Piscine : {home.error ?? 'pas de mesure disponible'}
+				<Thing name="swim" size={32} /> Piscine : {home.error ?? 'pas de mesure disponible'}
 			</div>
 		);
 	const stale = differenceInHours(new Date(), new Date(p.createdAt)) >= 2;
 	const body = (
-		<div className="card bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-md">
+		<div className="paper pool-card">
 			<div className="card-body p-4 gap-3">
 				<div className="flex items-center justify-between">
 					<span className="font-semibold flex items-center gap-2">
-						<Waves size={18} /> Piscine
+						<Thing name="swim" size={34} /> <span className="text-xl font-bold">Piscine</span>
 					</span>
 					<span className={`badge badge-sm border-0 ${p.relayState ? 'bg-white/25' : 'bg-black/20'}`}>
 						<Power size={12} /> Pompe {p.relayState ? 'en marche' : 'arrêtée'}
@@ -44,7 +45,7 @@ export function PoolSummary({ home, compact = false }: { home: HomeOverview; com
 					</div>
 				</div>
 				<div className={`text-xs ${stale ? 'font-semibold' : 'opacity-80'}`}>
-					{stale ? '⚠️ ' : ''}Dernière mesure {ago(p.createdAt)}
+					Dernière mesure {ago(p.createdAt)}
 					{!compact && ` · mode ${MODE[p.forceState] ?? p.forceState}`}
 				</div>
 			</div>
@@ -66,7 +67,7 @@ export default function House() {
 
 	return (
 		<>
-			<PageHeader title="Maison connectée" subtitle="Capteurs et équipements" />
+			<PageHeader title="Maison connectée" subtitle="Ce que disent les capteurs" />
 			<IotAlerts query={alerts} showHistory />
 			{home.isPending && <Loading />}
 			{home.isError && <ErrorBox error={home.error} />}
@@ -80,18 +81,18 @@ export default function House() {
 				</div>
 			)}
 			{home.data && !home.data.iot_configured && devices.data?.length === 0 && (
-				<Empty icon="🔌" title="Aucun appareil connecté">
+				<Empty art="plug" title="Aucun appareil connecté">
 					<p className="text-sm">Un admin peut enregistrer un appareil dans Réglages → Appareils.</p>
 				</Empty>
 			)}
 			{home.data?.iot_configured && (
 				<div className="flex flex-col gap-4">
 					<PoolSummary home={home.data} />
-					<div className="card bg-base-100 border border-base-300">
+					<div className="paper">
 						<div className="card-body p-4">
 							<div className="flex items-center justify-between mb-2">
-								<h2 className="font-semibold flex items-center gap-2">
-									<Thermometer size={18} /> Températures
+								<h2 className="text-xl flex items-center gap-2">
+									<Thing name="thermometer" size={30} /> Températures
 								</h2>
 								<div className="join">
 									{[24, 24 * 7, 24 * 30].map((h) => (
@@ -118,7 +119,7 @@ function TempChart({ data }: { data: PoolReading[] }) {
 		() => [...data].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)).map((r) => ({ t: +new Date(r.createdAt), pool: r.poolTemp, out: r.outTemp })),
 		[data],
 	);
-	if (points.length < 2) return <p className="text-sm text-base-content/50 py-6 text-center">Pas assez de mesures sur cette période.</p>;
+	if (points.length < 2) return <p className="text-sm text-base-content/65 py-6 text-center">Pas assez de mesures sur cette période.</p>;
 
 	const W = 600, H = 200, P = 28;
 	const t0 = points[0]!.t, t1 = points[points.length - 1]!.t;

@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { TriangleAlert } from 'lucide-react';
 import { syncBars } from '../lib/bars';
 import { fmt } from '../lib/format';
 import { useMe } from '../lib/hooks';
+import { useMove } from '../lib/move';
 import { ROOMS, openRooms } from '../lib/rooms';
 import { homeStyle } from '../home/styles';
 import type { Place } from '../home/model';
@@ -12,11 +13,12 @@ import { Avatar } from '../components/ui';
 
 export default function Home() {
 	const me = useMe().data!;
-	const go = useNavigate();
+	const move = useMove();
 	const { model, now, query, alerts } = useHome();
 	useEffect(syncBars);
 	const { View } = homeStyle(me.house.style);
-	const open = (place: Place) => {
+	const open = (place: Place, from?: DOMRect) => {
+		const go = (to: string) => move(to, 'in', { from });
 		if (place === 'mail') return go('/notifications');
 		if (place === 'door') return go('/profile');
 		if (place === 'outside') return go('/house');

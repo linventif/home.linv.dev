@@ -86,21 +86,21 @@ export default function Chat() {
 	};
 
 	return (
-		<div className="flex flex-col min-h-[calc(100dvh-var(--top)-var(--dock)-2.25rem)] lg:min-h-[calc(100dvh-4rem)]">
-			<PageHeader title="Salon" />
+		<div className="flex flex-col min-h-[calc(100dvh-var(--top)-var(--dock)-11rem)] lg:min-h-[calc(100dvh-16rem)]">
+			<PageHeader title="Salon" subtitle="Raconte !" />
 			<div className="flex justify-center gap-2 mb-3" role="group" aria-label="Affichage">
-				{([[false, 'Tout'], [true, 'Messages']] as const).map(([value, label]) => <button key={label} className={`btn btn-sm rounded-full px-5 ${only === value ? 'btn-primary' : ''}`} aria-pressed={only === value} onClick={() => show(value)}>{label}</button>)}
+				{([[false, 'Tout'], [true, 'Messages']] as const).map(([value, label]) => <button key={label} className={`btn btn-sm rounded-full px-6 ${only === value ? 'btn-primary' : ''}`} aria-pressed={only === value} onClick={() => show(value)}>{label}</button>)}
 			</div>
 			{chat.isPending && <Loading />}
 			{chat.isError && <ErrorBox error={chat.error} retry={() => chat.refetch()} />}
 			{chat.hasNextPage && <button className="btn btn-sm btn-ghost self-center" disabled={chat.isFetchingNextPage} onClick={() => { loadingOlder.current = true; void chat.fetchNextPage(); }}>Messages plus anciens</button>}
-			{chat.isSuccess && messages.length === 0 && <Empty icon="🛋️" title="Le salon est tout neuf">Écris le premier message, toute la maison le verra.</Empty>}
+			{chat.isSuccess && messages.length === 0 && <Empty art="sofa" title="Le salon est tout neuf">Écris le premier message, toute la maison le verra.</Empty>}
 			<div className="flex flex-col flex-1 justify-end gap-1.5 pb-3" role="log" aria-label="Conversation">
-				{feed.map((item) => item.type === 'day' ? <p key={item.key} className="self-center text-sm font-semibold text-base-content/60 mt-4 first-letter:uppercase">{dayLabel(item.date)}</p>
+				{feed.map((item) => item.type === 'day' ? <p key={item.key} className="self-center text-sm font-semibold text-base-content/70 mt-4 first-letter:uppercase">{dayLabel(item.date)}</p>
 					: item.type === 'news' ? <News key={item.key} news={item.news} />
 						: <Bubble key={item.key} message={item.message} first={item.first} meId={me.id} isAdmin={me.role === 'admin'} />)}
 			</div>
-			<form onSubmit={submit} className="composer sticky bottom-(--dock) -mx-4 px-4 pt-2 pb-3 bg-base-200 flex items-end gap-2">
+			<form onSubmit={submit} className="composer sticky bottom-(--dock) -mx-4 px-4 pt-2 pb-3 bg-(--page) flex items-end gap-2">
 				<textarea className="textarea textarea-lg flex-1 min-h-13 max-h-40 field-sizing-content resize-none rounded-3xl px-5 py-3 leading-snug" rows={1} value={text} maxLength={2000} placeholder="Écrire à la maison" aria-label="Message" enterKeyHint="send"
 					onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
 				{/* Keeps the keyboard open: the button never takes the focus. */}
@@ -120,8 +120,8 @@ function Bubble({ message: m, first, meId, isAdmin }: { message: ChatMessage; fi
 			{!mine && <span className="w-8 shrink-0">{first && <Avatar userId={m.user_id} name={m.user_name} color={m.user_color} />}</span>}
 			<div className="min-w-0">
 				{!mine && first && <p className="text-sm font-bold mb-0.5 ml-1">{m.user_name ?? 'Ancien membre'}</p>}
-				<div className={`rounded-3xl px-4 py-2 text-lg leading-snug whitespace-pre-wrap [overflow-wrap:anywhere] ${mine ? 'bg-primary text-primary-content rounded-br-lg' : 'bg-base-100 rounded-tl-lg'}`} onClick={() => setOpen((v) => !v)}>
-					{splitLinks(m.body).map((p, i) => p.href ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className="underline" onClick={(e) => e.stopPropagation()}>{p.text}</a> : p.text)}
+				<div className={`bubble ${mine ? 'mine' : ''} ${first ? 'first' : ''}`} onClick={() => setOpen((v) => !v)}>
+					{splitLinks(m.body).map((p, i) => p.href ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className="underline" onClick={(e) => e.stopPropagation()}>{p.text}</a> : p.text.replace(/ (?=[?!:;»])/g, '\u00a0'))}
 				</div>
 				{open && (
 					<p className={`flex items-center gap-2 text-sm text-base-content/65 mt-0.5 mx-1 ${mine ? 'justify-end' : ''}`}>

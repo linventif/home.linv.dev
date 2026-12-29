@@ -1,0 +1,177 @@
+/* Small lives of the house. Only transforms and opacity move, so that phones stay cool. */
+[class^='mo-'],
+[class*=' mo-'] {
+	transform-box: fill-box;
+	transform-origin: 50% 100%;
+}
+.mo-swing,
+.mo-sway[style],
+.mo-wave[style] {
+	/* These turn around a point of the drawing. */
+	transform-box: view-box;
+}
+
+@keyframes mo-blink { 0%, 62%, 100% { opacity: 1; } 70%, 88% { opacity: 0.15; } }
+.mo-blink { animation: mo-blink 2.6s steps(2, jump-none) infinite; }
+.mo-blink.later { animation-duration: 1.7s; animation-delay: -0.6s; }
+
+@keyframes mo-steam { 0% { opacity: 0; transform: translateY(5px) scaleY(0.6); } 35% { opacity: 0.9; } 100% { opacity: 0; transform: translateY(-9px) translateX(2px); } }
+.mo-steam { animation: mo-steam 2.8s ease-out infinite; }
+.mo-steam.later { animation-delay: -1.4s; }
+@keyframes mo-lid { 0%, 70%, 100% { transform: none; } 76%, 88% { transform: translateY(-1.6px) rotate(-5deg); } 82%, 94% { transform: translateY(-0.4px) rotate(4deg); } }
+.mo-lid { animation: mo-lid 2.8s infinite; }
+
+@keyframes mo-drum { to { transform: rotate(360deg); } }
+.mo-drum { transform-origin: 50% 50%; animation: mo-drum 2.4s linear infinite; }
+@keyframes mo-hum { 25% { transform: translateX(0.35px) rotate(0.25deg); } 75% { transform: translateX(-0.35px) rotate(-0.25deg); } }
+.mo-hum { animation: mo-hum 0.22s linear infinite; }
+
+@keyframes mo-tail { 0%, 55%, 100% { transform: rotate(0); } 65%, 85% { transform: rotate(16deg); } 75%, 95% { transform: rotate(-8deg); } }
+.mo-tail { transform-origin: 100% 100%; animation: mo-tail 4.5s ease-in-out infinite; }
+@keyframes mo-breath { 50% { transform: scaleY(1.045); } }
+.mo-breath { animation: mo-breath 3.4s ease-in-out infinite; }
+@keyframes mo-eyes { 0%, 46%, 50%, 92%, 96%, 100% { transform: none; } 48%, 94% { transform: scaleY(0.05); } }
+.mo-eyes { transform-origin: 50% 50%; animation: mo-eyes 5.2s infinite; }
+@keyframes mo-glow { 50% { opacity: 0.55; } }
+.mo-glow { animation: mo-glow 5s ease-in-out infinite; }
+
+@keyframes mo-nudge { 0%, 84%, 100% { transform: none; } 87%, 93% { transform: rotate(-4deg) translateY(-0.6px); } 90%, 96% { transform: rotate(4deg); } }
+.mo-nudge { animation: mo-nudge 6s infinite; }
+@keyframes mo-leaf { 0%, 78%, 100% { transform: none; } 86% { transform: skewX(-10deg) scaleY(1.3); } }
+.mo-leaf { transform-origin: 100% 100%; animation: mo-leaf 5s ease-in-out infinite; }
+@keyframes mo-flutter { 50% { transform: rotate(3.5deg) skewX(3deg); } }
+.mo-flutter { transform-origin: 50% 0; animation: mo-flutter 2.8s ease-in-out infinite alternate; }
+.mo-flutter.later { animation-duration: 3.6s; animation-delay: -1s; }
+@keyframes mo-sway { from { transform: rotate(-1.8deg); } to { transform: rotate(1.8deg); } }
+.mo-sway { animation: mo-sway 2.9s ease-in-out infinite alternate; }
+.mo-sway.later { animation-duration: 3.7s; animation-delay: -1.3s; }
+@keyframes mo-swing { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+.mo-swing { animation: mo-swing 1.1s ease-in-out infinite alternate; }
+.mo-swing.later { animation-duration: 1.4s; animation-delay: -0.5s; }
+@keyframes mo-dial { 0%, 10% { transform: none; } 30%, 40% { transform: rotate(210deg); } 60%, 70% { transform: rotate(-60deg); } 90%, 100% { transform: rotate(0); } }
+.mo-dial { transform-origin: 50% 50%; animation: mo-dial 7s ease-in-out infinite; }
+
+@keyframes mo-drip { 0% { opacity: 0; transform: scale(0.4); } 25% { opacity: 1; transform: none; } 45% { transform: none; } 62% { opacity: 1; transform: translateY(17px); } 63%, 100% { opacity: 0; transform: translateY(17px); } }
+.mo-drip { transform-origin: 50% 0; animation: mo-drip 1.9s ease-in infinite; }
+@keyframes mo-ripple { 0%, 60% { opacity: 0; transform: scaleX(0.3); } 66% { opacity: 1; } 90%, 100% { opacity: 0; transform: scaleX(1.7); } }
+.mo-ripple { transform-origin: 50% 50%; animation: mo-ripple 1.9s ease-out infinite; }
+@keyframes mo-flash { 0%, 91%, 97%, 100% { transform: none; } 94% { transform: scale(5); opacity: 0.6; } }
+.mo-flash { transform-origin: 50% 50%; animation: mo-flash 5s infinite; }
+@keyframes mo-draw { from { stroke-dashoffset: 1; } 55%, to { stroke-dashoffset: 0; } }
+.mo-draw { stroke-dasharray: 1; animation: mo-draw 6s ease-in-out infinite; }
+
+@keyframes mo-wave { 0%, 60%, 100% { transform: none; } 68%, 84% { transform: rotate(-16deg); } 76%, 92% { transform: rotate(10deg); } }
+.mo-wave { animation: mo-wave 3s ease-in-out infinite; }
+@keyframes mo-peek { 0%, 50%, 100% { transform: translateY(5px); } 60%, 88% { transform: translateY(-3px); } }
+.mo-peek { animation: mo-peek 4s ease-in-out infinite; }
+@keyframes mo-waves { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+.mo-waves { animation: mo-waves 1.8s ease-in-out infinite alternate; }
+@keyframes mo-float { from { transform: translate(-3px, 0.6px) rotate(-4deg); } to { transform: translate(5px, -0.8px) rotate(4deg); } }
+.mo-float { animation: mo-float 4.2s ease-in-out infinite alternate; }
+
+/* Smoke of the chimney. */
+@keyframes mo-smoke { 0% { opacity: 0; transform: scale(0.35); } 18% { opacity: 0.85; } 100% { opacity: 0; transform: translate(26px, -58px) scale(1.7); } }
+.mo-smoke { transform-origin: 50% 50%; animation: mo-smoke 6s linear infinite; }
+
+@keyframes mo-star { 50% { opacity: 0.2; } }
+.mo-star { animation: mo-star 3s ease-in-out infinite; }
+@keyframes mo-shoot { 0%, 92% { opacity: 0; transform: none; } 93% { opacity: 1; } 97%, 100% { opacity: 0; transform: translate(-150px, 66px); } }
+.mo-shoot { animation: mo-shoot 14s linear infinite; }
+@keyframes mo-cloud { from { transform: translateX(-26px); } to { transform: translateX(42px); } }
+.mo-cloud { animation: mo-cloud 38s ease-in-out infinite alternate; }
+@keyframes mo-sun { 50% { transform: scale(1.1); } }
+.mo-sun { transform-origin: 50% 50%; animation: mo-sun 6s ease-in-out infinite; }
+@keyframes mo-light { 0%, 100% { opacity: 1; } 50% { opacity: 0.28; } }
+.mo-light { animation: mo-light 1.8s ease-in-out infinite; }
+
+/* Cars. */
+@keyframes mo-drive { from { transform: translateX(-130px); } 78% { transform: translateX(3px) rotate(0.8deg); } to { transform: none; } }
+.mo-drive { animation: mo-drive 0.95s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
+@keyframes mo-flow { to { stroke-dashoffset: -20; } }
+.mo-flow { animation: mo-flow 0.9s linear infinite; }
+@keyframes mo-bolt { 0% { opacity: 0; transform: translateY(9px) scale(0.5); } 30%, 60% { opacity: 1; } 100% { opacity: 0; transform: translateY(-11px); } }
+.mo-bolt { animation: mo-bolt 2.4s ease-out infinite; }
+
+/* What the sky sends. */
+.sky-sheet {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+.snow {
+	position: absolute;
+	inset: -240px -40px 0;
+	background-repeat: repeat;
+	animation: snow-fall var(--t) linear infinite;
+	will-change: transform;
+}
+/* One tile lower and the drawing is the same again. */
+@keyframes snow-fall { to { transform: translate3d(0, 240px, 0); } }
+.snow-sway {
+	position: absolute;
+	inset: 0;
+	animation: snow-sway 7s ease-in-out infinite alternate;
+	will-change: transform;
+}
+@keyframes snow-sway { from { transform: translate3d(-16px, 0, 0); } to { transform: translate3d(16px, 0, 0); } }
+
+.drop {
+	position: absolute;
+	top: -24px;
+	width: 13px;
+	height: 9px;
+	border-radius: 80% 10% 80% 10%;
+	animation: drop-fall var(--t) linear infinite;
+	will-change: transform;
+}
+@keyframes drop-fall {
+	0% { transform: translate3d(0, 0, 0) rotate(0) ; }
+	25% { transform: translate3d(26px, 26cqh, 0) rotate(130deg) rotateX(50deg); }
+	50% { transform: translate3d(-8px, 52cqh, 0) rotate(210deg); }
+	75% { transform: translate3d(24px, 78cqh, 0) rotate(330deg) rotateX(-50deg); }
+	100% { transform: translate3d(4px, 104cqh, 0) rotate(460deg); }
+}
+.firefly {
+	position: absolute;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: #fff3a0;
+	box-shadow: 0 0 9px 3px #ffe95c99;
+	animation: fly var(--t) ease-in-out infinite alternate, mo-star calc(var(--t) / 3) ease-in-out infinite;
+	will-change: transform;
+}
+@keyframes fly { 0% { transform: translate3d(0, 0, 0); } 30% { transform: translate3d(34px, -22px, 0); } 65% { transform: translate3d(-18px, -40px, 0); } 100% { transform: translate3d(22px, 8px, 0); } }
+.butterfly {
+	position: absolute;
+	animation: flutter-by var(--t) ease-in-out infinite;
+	will-change: transform;
+}
+.butterfly svg { display: block; animation: wings 0.24s ease-in-out infinite alternate; }
+@keyframes flutter-by { 0%, 100% { transform: translate3d(0, 0, 0); } 20% { transform: translate3d(50px, -46px, 0) rotate(12deg); } 45% { transform: translate3d(120px, -12px, 0) rotate(-8deg); } 70% { transform: translate3d(58px, 24px, 0) rotate(-14deg); } }
+@keyframes wings { to { transform: scaleX(0.35); } }
+.bird {
+	position: absolute;
+	left: -40px;
+	animation: bird-cross var(--t) linear infinite;
+	will-change: transform;
+}
+@keyframes bird-cross { 0%, 40% { transform: translate3d(0, 0, 0); } 70% { transform: translate3d(55cqw, -18px, 0); } 100% { transform: translate3d(115cqw, 10px, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+	[class^='mo-'],
+	[class*=' mo-'],
+	.snow,
+	.snow-sway,
+	.drop,
+	.firefly,
+	.butterfly,
+	.butterfly svg,
+	.bird {
+		animation: none !important;
+	}
+	.mo-draw { stroke-dasharray: none; }
+	.mo-shoot, .mo-flash, .mo-ripple, .mo-drip, .butterfly, .bird { display: none; }
+	.mo-smoke { opacity: 0.6; }
+}

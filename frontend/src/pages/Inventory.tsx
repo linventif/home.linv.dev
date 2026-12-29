@@ -6,7 +6,8 @@ import { del, get, patch, post } from '../lib/api';
 import { LOCATIONS, SHOPPING_CATEGORIES, daysLeft, fmt, qty } from '../lib/format';
 import { useAction } from '../lib/hooks';
 import type { InventoryItem } from '../lib/types';
-import { Empty, ErrorBox, Fab, Field, Loading, Modal, More, PageHeader } from '../components/ui';
+import { Thing } from '../components/Thing';
+import { Empty, ErrorBox, Fab, Field, Heading, Loading, Modal, More, PageHeader } from '../components/ui';
 
 const KEY = ['inventory'];
 
@@ -27,7 +28,7 @@ export default function Inventory() {
 
 	const toShopping = useAction((it: InventoryItem) => post<{ name: string; duplicate: boolean }>(`/inventory/${it.id}/to-shopping`), {
 		invalidate: [['shopping'], KEY, ['dashboard']],
-		success: (r) => (r.duplicate ? `${r.name} est déjà sur la liste` : `${r.name} ajouté aux courses 🛒`),
+		success: (r) => (r.duplicate ? `${r.name} est déjà sur la liste` : `${r.name} ajouté aux courses`),
 	});
 
 	const groups = useMemo(() => {
@@ -53,15 +54,15 @@ export default function Inventory() {
 				<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Chercher : riz, piles…" type="search" />
 			</label>
 
-			<div className="flex gap-1.5 overflow-x-auto pb-2 mb-3 -mx-4 px-4">
-				<button className={`btn btn-xs rounded-full ${location === null ? 'btn-primary' : ''}`} onClick={() => setLocation(null)}>
+			<div className="strip mb-3">
+				<button className={`btn btn-sm rounded-full ${location === null ? 'btn-primary' : ''}`} onClick={() => setLocation(null)}>
 					Tout ({items.data?.length ?? 0})
 				</button>
 				{Object.entries(LOCATIONS)
 					.filter(([k]) => counts[k])
 					.map(([k, v]) => (
-						<button key={k} className={`btn btn-xs rounded-full whitespace-nowrap ${location === k ? 'btn-primary' : ''}`} onClick={() => setLocation(location === k ? null : k)}>
-							{v.emoji} {v.label} ({counts[k]})
+						<button key={k} className={`btn btn-sm rounded-full whitespace-nowrap pl-2 ${location === k ? 'btn-primary' : ''}`} onClick={() => setLocation(location === k ? null : k)}>
+							<Thing name={v.art} size={24} /> {v.label} ({counts[k]})
 						</button>
 					))}
 			</div>
@@ -69,33 +70,31 @@ export default function Inventory() {
 			{items.isPending && <Loading />}
 			{items.isError && <ErrorBox error={items.error} retry={() => items.refetch()} />}
 			{items.data?.length === 0 && (
-				<Empty icon="📦" title="Les placards sont vides">
+				<Empty art="box" title="Les placards sont vides">
 					<p className="text-sm">Ajoute ce que vous avez déjà, ou range les achats ici à la fin des courses.</p>
 				</Empty>
 			)}
-			{items.data && items.data.length > 0 && groups.length === 0 && <p className="text-sm text-base-content/50">Rien ne correspond.</p>}
+			{items.data && items.data.length > 0 && groups.length === 0 && <p className="text-sm text-base-content/65">Rien ne correspond.</p>}
 
-			<div className="flex flex-col gap-4">
+			<div className="flex flex-col gap-6 deal">
 				{groups.map((g) => (
 					<section key={g.loc}>
-						<h2 className="text-sm font-semibold text-base-content/60 mb-1.5">
-							{LOCATIONS[g.loc]?.emoji} {LOCATIONS[g.loc]?.label}
-						</h2>
-						<ul className="list bg-base-100 rounded-box border border-base-300">
+						<Heading art={LOCATIONS[g.loc]?.art}>{LOCATIONS[g.loc]?.label}</Heading>
+						<ul className="shelf rows">
 							{g.items.map((it) => {
 								const low = it.quantity === 0 || (it.min_quantity != null && it.quantity <= it.min_quantity);
 								return (
-									<li key={it.id} className="list-row items-center py-2">
-										<div className="text-xl">{SHOPPING_CATEGORIES[it.category]?.emoji ?? '📦'}</div>
-										<button className="min-w-0 text-left" onClick={() => setEditing(it)}>
-											<div className="font-medium break-words flex items-center gap-1.5 flex-wrap">
+									<li key={it.id} className="flex items-center gap-3 px-3 py-2">
+										<Thing name={SHOPPING_CATEGORIES[it.category]?.art ?? 'box'} size={34} className={it.quantity === 0 ? 'opacity-35' : ''} />
+										<button className="flex-1 min-w-0 text-left leading-tight" onClick={() => setEditing(it)}>
+											<div className="text-lg font-bold break-words flex items-center gap-1.5 flex-wrap">
 												{it.name}
 												<ExpiryBadge date={it.expires_on} />
 											</div>
-											<div className="text-sm text-base-content/60 break-words">{it.quantity === 0 ? 'Il n’y en a plus' : qty(it.quantity, it.unit)}{it.note && ` · ${it.note}`}</div>
+											<div className="text-sm text-base-content/70 break-words">{it.quantity === 0 ? 'Il n’y en a plus' : qty(it.quantity, it.unit)}{it.note && ` · ${it.note}`}</div>
 										</button>
-										<button className={`btn btn-sm h-auto min-h-10 ${low ? 'btn-secondary' : 'btn-soft'}`} onClick={() => toShopping.mutate(it)} disabled={toShopping.isPending}>
-											<ShoppingCart size={16} className="shrink-0" /> {it.quantity === 0 ? 'À racheter' : 'Bientôt fini'}
+										<button className={`btn btn-sm h-auto min-h-10 ${low ? 'btn-secondary' : ''}`} onClick={() => toShopping.mutate(it)} disabled={toShopping.isPending}>
+											<ShoppingCart size={18} className="shrink-0" /> {it.quantity === 0 ? 'À racheter' : 'Bientôt fini'}
 										</button>
 									</li>
 								);
@@ -175,7 +174,7 @@ function ItemModal({ item, defaultLocation, onClose }: { item: InventoryItem | n
 							<select className="select w-full" value={location} onChange={(e) => setLocation(e.target.value)}>
 								{Object.entries(LOCATIONS).map(([k, v]) => (
 									<option key={k} value={k}>
-										{v.emoji} {v.label}
+										{v.label}
 									</option>
 								))}
 							</select>
@@ -184,7 +183,7 @@ function ItemModal({ item, defaultLocation, onClose }: { item: InventoryItem | n
 							<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
 								{Object.entries(SHOPPING_CATEGORIES).map(([k, v]) => (
 									<option key={k} value={k}>
-										{v.emoji} {v.label}
+										{v.label}
 									</option>
 								))}
 							</select>

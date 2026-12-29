@@ -2,6 +2,8 @@ export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 export interface Look {
 	season: Season;
 	night: boolean;
+	/** Decorations of the season. */
+	feast?: 'halloween' | 'christmas';
 }
 
 /** Meteorological seasons of the northern hemisphere, same calendar as the app icon. */
@@ -22,5 +24,6 @@ export function lookAt(date: Date): Look {
 	const season = seasonOf(date);
 	const [from, to] = NIGHT[season];
 	const h = date.getHours();
-	return { season, night: h >= from || h < to };
+	const icon = iconOn(date);
+	return { season, night: h >= from || h < to, feast: icon === 'haunted' ? 'halloween' : icon === 'gingerbread' ? 'christmas' : undefined };
 }

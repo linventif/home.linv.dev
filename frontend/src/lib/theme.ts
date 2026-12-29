@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 /** Light or dark, chosen on each device. Without a choice, the app follows the device. */
 export type Theme = 'auto' | 'light' | 'dark';
 
@@ -20,3 +22,20 @@ export function setTheme(theme: Theme) {
 	else localStorage.setItem(KEY, theme);
 	applyTheme(theme);
 }
+
+const night = () => matchMedia('(prefers-color-scheme: dark)');
+function watch(changed: () => void) {
+	const media = night();
+	const theme = new MutationObserver(changed);
+	media.addEventListener('change', changed);
+	theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+	return () => {
+		media.removeEventListener('change', changed);
+		theme.disconnect();
+	};
+}
+/** For drawings that can't take their colours from the style sheet. */
+export const useDark = () => useSyncExternalStore(watch, () => {
+	const name = document.documentElement.dataset.theme;
+	return name ? name === NAMES.dark : night().matches;
+});

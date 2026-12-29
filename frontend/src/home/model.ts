@@ -24,6 +24,7 @@ export interface HomeCar {
 	color: string;
 	shape: string;
 	away: boolean;
+	charge?: 'charging' | 'charged' | null;
 }
 export interface HomeModel {
 	/** Rooms open to this person, most important first. */
@@ -43,7 +44,8 @@ export interface HomeModel {
 
 /** A home style is a component with these props: see styles.ts to add one. */
 export interface HomeViewProps extends HomeModel {
-	onOpen: (place: Place) => void;
+	/** `from`: where it is on the screen, to walk into it. */
+	onOpen: (place: Place, from?: DOMRect) => void;
 	/** Date, avatar and alerts, laid over the top of the drawing. */
 	children?: ReactNode;
 }

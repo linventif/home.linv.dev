@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, Car, ListChecks, MessageCircle, ShoppingCart, type LucideIcon } from 'lucide-react';
+import type { ThingName } from '../components/Thing';
 import type { RoomId } from '../home/model';
 import type { Me } from './types';
 
@@ -11,24 +11,24 @@ export interface Room {
 	label: string;
 	/** Where it is in the house. */
 	place: string;
-	icon: LucideIcon;
+	art: ThingName;
 	parts: Part[];
 }
 
 export const ROOMS: Record<RoomId, Room> = {
-	agenda: { label: 'Agenda', place: 'le bureau', icon: CalendarDays, parts: [{ feature: 'agenda', to: '/agenda', label: 'Agenda' }] },
-	shopping: { label: 'Courses', place: 'la cuisine', icon: ShoppingCart, parts: [{ feature: 'shopping', to: '/shopping', label: 'À acheter' }, { feature: 'inventory', to: '/inventory', label: 'Placards' }] },
-	todo: { label: 'À faire', place: 'la buanderie', icon: ListChecks, parts: [{ feature: 'chores', to: '/chores', label: 'Tâches' }, { feature: 'issues', to: '/issues', label: 'Soucis' }] },
-	chat: { label: 'Salon', place: 'le salon', icon: MessageCircle, parts: [{ feature: 'chat', to: '/chat', label: 'Salon' }] },
+	agenda: { label: 'Agenda', place: 'le bureau', art: 'calendar', parts: [{ feature: 'agenda', to: '/agenda', label: 'Agenda' }] },
+	shopping: { label: 'Courses', place: 'la cuisine', art: 'basket', parts: [{ feature: 'shopping', to: '/shopping', label: 'À acheter' }, { feature: 'inventory', to: '/inventory', label: 'Placards' }] },
+	todo: { label: 'À faire', place: 'la buanderie', art: 'broom', parts: [{ feature: 'chores', to: '/chores', label: 'Tâches' }, { feature: 'issues', to: '/issues', label: 'Soucis' }] },
+	chat: { label: 'Salon', place: 'le salon', art: 'sofa', parts: [{ feature: 'chat', to: '/chat', label: 'Salon' }] },
 	infos: {
-		label: 'Infos', place: 'le grenier', icon: BookOpen, parts: [
+		label: 'Infos', place: 'le grenier', art: 'trunk', parts: [
 			{ feature: 'notes', to: '/notes', label: 'Notes' },
 			{ feature: 'vault', to: '/vault', label: 'Codes' },
 			{ feature: 'rules', to: '/rules', label: 'Règles' },
 			{ feature: 'share', to: '/share', label: 'Partage' },
 		],
 	},
-	cars: { label: 'Voitures', place: 'le garage', icon: Car, parts: [{ feature: 'cars', to: '/cars', label: 'Voitures' }] },
+	cars: { label: 'Voitures', place: 'le garage', art: 'car', parts: [{ feature: 'cars', to: '/cars', label: 'Voitures' }] },
 };
 
 export type OpenRoom = Room & { id: RoomId };
@@ -45,3 +45,15 @@ export function openRooms(me: Pick<Me, 'features' | 'house'>): OpenRoom[] {
 }
 
 export const isIn = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
+
+export interface Stop {
+	to: string;
+	label: string;
+	art: ThingName;
+	room: RoomId | null;
+}
+/** Every page in the order of the bottom bar, from the house to the last room: what a swipe goes through. */
+export const stops = (rooms: OpenRoom[]): Stop[] => [
+	{ to: '/', label: 'Maison', art: 'house', room: null },
+	...rooms.flatMap((r) => r.parts.map((p) => ({ to: p.to, label: p.label, art: r.art, room: r.id }))),
+];

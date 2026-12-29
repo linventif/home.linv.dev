@@ -28,9 +28,9 @@ export function PushPreferences() {
 	const blocked = subscription.data?.permission === 'denied';
 
 	return (
-		<section className="card bg-base-100 border border-base-300">
+		<section className="card paper">
 			<div className="card-body p-4 gap-3">
-				<h2 className="font-bold text-xl flex items-center gap-2"><Bell size={18} /> Notifications</h2>
+				<h2 className="text-xl flex items-center gap-2"><Bell size={18} /> Notifications</h2>
 				{isNativeApp && (
 					<button className="btn btn-sm self-start" onClick={() => void callNative('push.settings')}>
 						<Settings size={16} /> Son et réglages du téléphone
@@ -66,7 +66,7 @@ export function PushPreferences() {
 								<input type="checkbox" className="toggle toggle-primary shrink-0" checked={event.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ [event.event]: e.target.checked })} />
 							</label>
 						))}
-						<p className="text-sm text-base-content/60 mt-1">Ces choix valent pour tous tes appareils ({prefs.data.devices} en ce moment).</p>
+						<p className="text-sm text-base-content/70 mt-1">Ces choix valent pour tous tes appareils ({prefs.data.devices} en ce moment).</p>
 					</More>
 				)}
 			</div>

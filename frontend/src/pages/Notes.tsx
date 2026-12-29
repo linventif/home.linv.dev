@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, CheckSquare, ListChecks, Pin, PinOff, Plus, Square, StickyNote, Trash2, X } from 'lucide-react';
 import { useConfirm } from '../components/confirm';
 import { del, get, patch, post } from '../lib/api';
+import { party } from '../components/confetti';
 import { ago } from '../lib/format';
 import { useAction } from '../lib/hooks';
 import type { ChecklistItem, Note } from '../lib/types';
-import { ColorPicker, Empty, ErrorBox, Fab, Loading, Modal, PageHeader } from '../components/ui';
+import { Thing } from '../components/Thing';
+import { ColorPicker, Empty, ErrorBox, Loading, Modal, PageHeader } from '../components/ui';
 
 const NOTE_COLORS = ['', '#fde68a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#ddd6fe', '#fed7aa'];
 const KEYS = [['notes'], ['dashboard']];
@@ -21,35 +23,29 @@ export default function Notes() {
 		<>
 			<PageHeader
 				title="Notes"
-				subtitle="Partagées avec toute la maison"
+				subtitle={archived ? 'Les notes rangées' : 'Tout le monde peut les lire'}
 				action={
 					<button className="btn btn-sm btn-ghost" onClick={() => setArchived((a) => !a)}>
-						{archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
-						<span className="hidden sm:inline">{archived ? 'Notes actives' : 'Archives'}</span>
+						{archived ? <ArchiveRestore size={18} /> : <Archive size={18} />} {archived ? 'Retour' : 'Archives'}
 					</button>
 				}
 			/>
-			{archived && <div className="alert alert-soft mb-3 text-sm">Notes archivées</div>}
 			{notes.isPending && <Loading />}
 			{notes.isError && <ErrorBox error={notes.error} retry={() => notes.refetch()} />}
 			{notes.data?.length === 0 && (
-				<Empty icon="📝" title={archived ? 'Aucune note archivée' : 'Aucune note'}>
+				<Empty art="note" title={archived ? 'Aucune note archivée' : 'Aucune note'}>
 					{!archived && <p className="text-sm">Liste de courses, codes wifi, numéros utiles…</p>}
 				</Empty>
 			)}
-			<div className="columns-1 sm:columns-2 gap-3 [&>*]:mb-3">
+			<div className="columns-2 gap-3 pt-2 deal [&>*]:mb-5">
 				{notes.data?.map((n) => <NoteCard key={n.id} note={n} onOpen={() => setEditing(n)} />)}
 			</div>
 
 			{!archived && (
-				<>
-					<div className="fixed right-4 bottom-[calc(10rem+env(safe-area-inset-bottom))] lg:bottom-28 lg:right-8 z-20">
-						<button className="btn btn-circle btn-secondary shadow-lg" onClick={() => setEditing('checklist')} aria-label="Nouvelle liste" title="Nouvelle liste">
-							<ListChecks size={20} />
-						</button>
-					</div>
-					<Fab onClick={() => setEditing('note')} label="Nouvelle note" />
-				</>
+				<div className="grid grid-cols-2 gap-3 mt-2">
+					<button className="btn btn-lg h-auto py-3 flex-col gap-1" onClick={() => setEditing('note')}><Thing name="note" size={40} /> Nouvelle note</button>
+					<button className="btn btn-lg h-auto py-3 flex-col gap-1" onClick={() => setEditing('checklist')}><Thing name="clipboard" size={40} /> Nouvelle liste</button>
+				</div>
 			)}
 			{editing && <NoteEditor note={typeof editing === 'string' ? null : editing} kind={typeof editing === 'string' ? editing : editing.kind} onClose={() => setEditing(null)} />}
 		</>
@@ -78,45 +74,32 @@ export function NoteCard({ note, onOpen }: { note: Note; onOpen?: () => void }) 
 	const doneCount = items.length - todo.length;
 
 	return (
-		<div
-			className="card border border-base-300 break-inside-avoid shadow-sm"
-			style={{ backgroundColor: note.color ? `color-mix(in oklab, ${note.color} 45%, var(--color-base-100))` : undefined }}
-		>
-			<div className="card-body p-4 gap-2">
-				<button className="text-left flex items-start gap-2" onClick={onOpen}>
-					<h3 className="font-semibold flex-1 break-words">{note.title}</h3>
-					{note.pinned && <Pin size={15} className="opacity-60 shrink-0 mt-1" />}
+		<article className="sticker" style={{ '--c': note.color || '#fde68a' } as CSSProperties}>
+			<i className="pushpin" aria-hidden="true" />
+			<button className="text-left flex items-start gap-2 w-full" onClick={onOpen}>
+				<h3 className="flex-1 text-lg leading-tight break-words">{note.title}</h3>
+				{note.pinned && <Pin size={17} className="opacity-60 shrink-0 mt-0.5" aria-label="Épinglée" />}
+			</button>
+			{note.kind === 'note' ? (
+				<button className="text-left w-full whitespace-pre-wrap [overflow-wrap:anywhere] line-clamp-[12] leading-snug" onClick={onOpen}>
+					{note.content || <span className="opacity-60">Vide</span>}
 				</button>
-				{note.kind === 'note' ? (
-					<button className="text-left text-sm whitespace-pre-wrap break-words line-clamp-[12] text-base-content/80" onClick={onOpen}>
-						{note.content || <span className="opacity-50">Vide</span>}
-					</button>
-				) : (
-					<ul className="flex flex-col gap-1">
-						{[...todo, ...items.filter((i) => i.done)].slice(0, 15).map((i) => (
-							<li key={i.id}>
-								<button className="flex items-start gap-2 text-sm text-left w-full" onClick={() => flip(i.id)}>
-									{i.done ? <CheckSquare size={17} className="shrink-0 opacity-50" /> : <Square size={17} className="shrink-0" />}
-									<span className={i.done ? 'line-through opacity-50' : ''}>{i.text}</span>
-								</button>
-							</li>
-						))}
-						{items.length > 15 && <li className="text-xs opacity-60">+ {items.length - 15} autres</li>}
-						{items.length === 0 && <li className="text-sm opacity-50">Liste vide</li>}
-					</ul>
-				)}
-				<div className="text-xs text-base-content/50 flex justify-between gap-2">
-					<span>
-						{note.updated_by_name ?? '—'} · {ago(note.updated_at)}
-					</span>
-					{note.kind === 'checklist' && items.length > 0 && (
-						<span>
-							{doneCount}/{items.length}
-						</span>
-					)}
-				</div>
-			</div>
-		</div>
+			) : (
+				<ul className="flex flex-col gap-1">
+					{[...todo, ...items.filter((i) => i.done)].slice(0, 15).map((i) => (
+						<li key={i.id}>
+							<button className="flex items-start gap-1.5 text-left w-full leading-snug" onClick={(e) => { if (!i.done) party(e.currentTarget.firstElementChild!, 7); flip(i.id); }}>
+								{i.done ? <CheckSquare size={20} className="shrink-0 opacity-60 mt-px" /> : <Square size={20} className="shrink-0 mt-px" />}
+								<span className={`min-w-0 [overflow-wrap:anywhere] struck ${i.done ? 'on' : ''}`}>{i.text}</span>
+							</button>
+						</li>
+					))}
+					{items.length > 15 && <li className="text-sm opacity-70">+ {items.length - 15} autres</li>}
+					{items.length === 0 && <li className="opacity-60">Liste vide</li>}
+				</ul>
+			)}
+			<p className="text-sm opacity-65 leading-tight mt-1">{note.updated_by_name ?? '—'}, {ago(note.updated_at)}{note.kind === 'checklist' && items.length > 0 && ` · ${doneCount}/${items.length}`}</p>
+		</article>
 	);
 }
 
@@ -193,7 +176,7 @@ function NoteEditor({ note, kind: initialKind, onClose }: { note: Note | null; k
 						))}
 						<div className="join w-full mt-1">
 							<input
-								className="input input-sm join-item flex-1"
+								className="input join-item flex-1"
 								value={newItem}
 								onChange={(e) => setNewItem(e.target.value)}
 								onKeyDown={(e) => {
@@ -204,7 +187,7 @@ function NoteEditor({ note, kind: initialKind, onClose }: { note: Note | null; k
 								}}
 								placeholder="Ajouter un élément…"
 							/>
-							<button type="button" className="btn btn-sm join-item" onClick={addItem} aria-label="Ajouter">
+							<button type="button" className="btn join-item" onClick={addItem} aria-label="Ajouter">
 								<Plus size={16} />
 							</button>
 						</div>

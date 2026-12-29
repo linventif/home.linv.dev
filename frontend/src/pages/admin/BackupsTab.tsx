@@ -40,7 +40,7 @@ export default function BackupsTab() {
 			{b.missing ? (
 				<Setup missing={b.missing} />
 			) : !b.on ? (
-				<section className="card bg-base-100 border border-base-300">
+				<section className="card paper">
 					<form className="card-body gap-3" onSubmit={(e) => { e.preventDefault(); enable.mutate(); }}>
 						<Archive size={40} className="text-primary" />
 						<h2 className="text-2xl font-bold">{b.found ? 'Des sauvegardes sont déjà là' : 'Ne perdez jamais rien'}</h2>
@@ -51,7 +51,7 @@ export default function BackupsTab() {
 				</section>
 			) : (
 				<>
-					<section className={`card border ${b.last?.error ? 'bg-error/10 border-error' : 'bg-base-100 border-base-300'}`}>
+					<section className={`card paper ${b.last?.error ? 'hot' : ''}`}>
 						<div className="card-body gap-3">
 							<h2 className="text-2xl font-bold">{b.running ? 'Sauvegarde en cours…' : b.last?.error ? 'La dernière sauvegarde a raté' : latest ? `Tout est à l’abri, ${ago(latest.at)}` : 'Première sauvegarde à venir'}</h2>
 							{b.last?.error && !b.running && <p>{b.last.error}{latest && ` La dernière bonne date de ${dayTime(latest.at)}.`}</p>}
@@ -61,7 +61,7 @@ export default function BackupsTab() {
 							</div>
 							{b.list.length > 0 && (
 								<More label={`${b.list.length} sauvegarde${b.list.length > 1 ? 's' : ''} gardée${b.list.length > 1 ? 's' : ''}`}>
-									<ul className="flex flex-col gap-1">{b.list.map((s) => <li key={s.id} className="flex justify-between gap-3"><span>{dayTime(s.at)}</span><code className="text-base-content/60">{s.id}</code></li>)}</ul>
+									<ul className="flex flex-col gap-1">{b.list.map((s) => <li key={s.id} className="flex justify-between gap-3"><span>{dayTime(s.at)}</span><code className="text-base-content/70">{s.id}</code></li>)}</ul>
 								</More>
 							)}
 						</div>
@@ -90,7 +90,7 @@ export default function BackupsTab() {
 /** Nothing can be saved yet: what to change on the server. */
 function Setup({ missing }: { missing: 'folder' | 'tool' }) {
 	return (
-		<section className="card bg-base-100 border border-base-300">
+		<section className="card paper">
 			<div className="card-body gap-3">
 				<Archive size={40} className="text-primary" />
 				<h2 className="text-2xl font-bold">Il manque un endroit où sauvegarder</h2>

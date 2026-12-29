@@ -1,9 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, ChevronDown, Plus, X } from 'lucide-react';
 import { errorMessage } from '../lib/api';
 import { initials } from '../lib/format';
 import { useMembers } from '../lib/hooks';
 import { Face, knownFace } from './Face';
+import { Thing, type ThingName } from './Thing';
 
 type AvatarProps = {
 	name: string | null;
@@ -66,9 +68,9 @@ export function Modal({
 		<div className="modal modal-open modal-bottom sm:modal-middle" role="dialog" aria-modal="true">
 			<div className="modal-box max-h-[90dvh] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
 				<div className="flex items-center justify-between mb-4 gap-2">
-					<h3 className="font-bold text-lg">{title}</h3>
-					<button type="button" className="btn btn-sm btn-circle btn-ghost" onClick={onClose} aria-label="Fermer">
-						<X size={18} />
+					<h3 className="flex items-center gap-2 text-2xl">{title}</h3>
+					<button type="button" className="btn btn-circle btn-ghost" onClick={onClose} aria-label="Fermer">
+						<X size={24} strokeWidth={2.6} />
 					</button>
 				</div>
 				{children}
@@ -81,7 +83,7 @@ export function Modal({
 
 export function Loading({ label }: { label?: string }) {
 	return (
-		<div className="flex items-center justify-center gap-3 py-12 text-base-content/60">
+		<div className="flex items-center justify-center gap-3 py-12 text-base-content/70">
 			<span className="loading loading-spinner" />
 			{label}
 		</div>
@@ -102,39 +104,49 @@ export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void 
 	);
 }
 
-export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+export function Empty({ art, title, children }: { art: ThingName; title: string; children?: ReactNode }) {
 	return (
-		<div className="flex flex-col items-center text-center gap-2 py-10 px-6 text-base-content/60">
-			<div className="text-4xl">{icon}</div>
-			<p className="font-medium text-base-content/80">{title}</p>
+		<div className="flex flex-col items-center text-center gap-2 py-8 px-6 text-base-content/70">
+			<div className="empty-art"><Thing name={art} size={84} /></div>
+			<p className="font-bold text-xl text-base-content">{title}</p>
 			{children}
 		</div>
 	);
 }
 
+/** Where a page speaks: a place in the drawing of its room, provided by the layout. */
+export const PageSay = createContext<HTMLElement | null>(null);
+
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
-	return (
-		<div className={`flex items-end justify-between gap-3 mb-4 ${subtitle || action ? '' : 'max-lg:absolute'}`}>
-			<div className="min-w-0">
-				<h1 className="text-3xl font-bold max-lg:sr-only">{title}</h1>
-				{subtitle && <p className="text-base text-base-content/70">{subtitle}</p>}
-			</div>
+	const room = useContext(PageSay);
+	const words = (
+		<>
+			<h1 className="text-3xl font-extrabold leading-none max-lg:sr-only">{title}</h1>
+			{subtitle && <p className="say">{subtitle}</p>}
 			{action}
+		</>
+	);
+	return room ? createPortal(words, room) : <div className="flex flex-wrap items-center gap-3 mb-4">{words}</div>;
+}
+
+/** Heading of a group of cards. */
+export function Heading({ art, children, side }: { art?: ThingName; children: ReactNode; side?: ReactNode }) {
+	return (
+		<div className="flex items-center gap-2 mb-2 min-h-9">
+			{art && <Thing name={art} size={30} />}
+			<h2 className="flex-1 min-w-0 text-xl leading-tight">{children}</h2>
+			{side}
 		</div>
 	);
 }
 
-/** Floating add button, above the bottom bar. */
-export function Fab({ onClick, label }: { onClick: () => void; label: string }) {
-	return (
-		<button
-			className="btn btn-primary btn-circle btn-lg fixed right-4 bottom-[calc(var(--dock)+1rem)] lg:bottom-8 lg:right-8 shadow-lg z-20"
-			onClick={onClick}
-			aria-label={label}
-			title={label}
-		>
-			<Plus size={26} />
-		</button>
+/** Floating add button, above the bottom bar. Outside the page, which moves under the finger. */
+export function Fab({ onClick, label, art }: { onClick: () => void; label: string; art?: ReactNode }) {
+	return createPortal(
+		<button className="btn btn-primary fab" onClick={onClick} aria-label={label} title={label}>
+			{art ?? <Plus size={30} strokeWidth={3} />}
+		</button>,
+		document.body,
 	);
 }
 
@@ -169,7 +181,7 @@ export function ColorPicker({ value, onChange, colors }: { value: string; onChan
 export function More({ label = 'Plus d’options', open = false, children }: { label?: string; open?: boolean; children: ReactNode }) {
 	const [initial] = useState(open);
 	return (
-		<details className="mt-3 border-t border-base-300" open={initial}>
+		<details className="mt-3 border-t-2 border-dashed border-base-300" open={initial}>
 			<summary className="flex min-h-12 cursor-pointer items-center gap-2 font-medium text-base-content/75 [&::-webkit-details-marker]:hidden">
 				<ChevronDown size={18} className="shrink-0 transition [[open]>summary>&]:rotate-180" /> {label}
 			</summary>

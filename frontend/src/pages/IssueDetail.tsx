@@ -11,7 +11,9 @@ import { del, get, patch, post } from '../lib/api';
 import { ISSUE_CATEGORIES, PRIORITIES, STATUSES, ago, dayTime } from '../lib/format';
 import { useAction, useMe, useMembers } from '../lib/hooks';
 import type { IssueDetail as Detail } from '../lib/types';
-import { Avatar, ErrorBox, Loading } from '../components/ui';
+import { party } from '../components/confetti';
+import { Thing } from '../components/Thing';
+import { Avatar, ErrorBox, Loading, PageHeader } from '../components/ui';
 
 const KEYS = [['issues'], ['issue'], ['dashboard'], ['activity']];
 
@@ -57,27 +59,26 @@ export default function IssueDetail() {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex justify-between">
-				<Link to="/issues" className="btn btn-ghost btn-sm">
-					<ArrowLeft size={16} /> Soucis
-				</Link>
-				{canDelete && (
-					<button className="btn btn-ghost btn-sm text-error" onClick={() => ask(`Supprimer « ${i.title} » ?`, () => remove.mutate())}>
-						<Trash2 size={16} />
-					</button>
-				)}
-			</div>
+			<PageHeader title="Souci" subtitle={i.status === 'resolved' ? 'Celui-là est réglé !' : i.assigned_to_name ? `${i.assigned_to_name} s’en occupe` : 'Qui s’en occupe ?'} />
+			<Link to="/issues" className="btn btn-ghost btn-sm self-start max-lg:hidden">
+				<ArrowLeft size={16} /> Soucis
+			</Link>
 
-			<div className="card bg-base-100 border border-base-300">
+			<div className="paper">
 				<div className="card-body p-5 gap-3">
 					<div className="flex items-start gap-3">
-						<div className="text-3xl">{cat.emoji}</div>
+						<Thing name={cat.art} size={48} className={i.status === 'open' ? 'wobble' : ''} />
 						<div className="min-w-0 flex-1">
-							<h1 className="text-xl font-bold break-words">{i.title}</h1>
-							<div className="text-sm text-base-content/60">
-								Signalé par {i.reported_by_name ?? '?'} · {dayTime(i.created_at)}
+							<h1 className="text-2xl leading-tight break-words">{i.title}</h1>
+							<div className="text-sm text-base-content/70 mt-0.5">
+								Signalé par {i.reported_by_name ?? '?'}, {dayTime(i.created_at)}
 							</div>
 						</div>
+						{canDelete && (
+							<button className="btn btn-ghost btn-circle text-error -mr-2 -mt-1" aria-label="Supprimer" onClick={() => ask(`Supprimer « ${i.title} » ?`, () => remove.mutate())}>
+								<Trash2 size={20} />
+							</button>
+						)}
 					</div>
 					<div className="flex flex-wrap gap-2">
 						<span className={`badge badge-soft ${STATUSES[i.status]!.badge}`}>{STATUSES[i.status]!.label}</span>
@@ -94,7 +95,7 @@ export default function IssueDetail() {
 						<div className="grid grid-cols-3 gap-2">
 							{i.photos.map((p) => (
 								<button key={p.id} onClick={() => setViewing(p.id)} className="aspect-square">
-									<img src={`/api/issues/photos/${p.id}`} alt={`Photo de ${p.user_name ?? '?'}`} loading="lazy" className="w-full h-full object-cover rounded-lg" />
+									<img src={`/api/issues/photos/${p.id}`} alt={`Photo de ${p.user_name ?? '?'}`} loading="lazy" className="w-full h-full object-cover rounded-2xl" />
 								</button>
 							))}
 						</div>
@@ -112,30 +113,30 @@ export default function IssueDetail() {
 					/>
 					{i.status === 'resolved' && i.resolved_by_name && (
 						<p className="text-sm text-success">
-							✅ Réglé par {i.resolved_by_name} {i.resolved_at && ago(i.resolved_at)}
+							Réglé par {i.resolved_by_name} {i.resolved_at && ago(i.resolved_at)}
 						</p>
 					)}
 
 					<div className="flex flex-wrap gap-2 mt-1">
 						{i.status === 'open' && (
-							<button className="btn btn-sm btn-info btn-soft" onClick={() => update.mutate({ status: 'in_progress', assigned_to: me.id })}>
-								<Hand size={16} /> Je m'en occupe
+							<button className="btn btn-info btn-soft" onClick={() => update.mutate({ status: 'in_progress', assigned_to: me.id })}>
+								<Hand size={19} /> Je m'en occupe
 							</button>
 						)}
 						{i.status !== 'resolved' ? (
-							<button className="btn btn-sm btn-success" onClick={() => update.mutate({ status: 'resolved' })}>
-								<Check size={16} /> C'est réglé
+							<button className="btn btn-primary" onClick={(e) => { party(e.currentTarget, 24); update.mutate({ status: 'resolved' }); }}>
+								<Check size={20} /> C'est réglé
 							</button>
 						) : (
-							<button className="btn btn-sm" onClick={() => update.mutate({ status: 'open' })}>
+							<button className="btn" onClick={() => update.mutate({ status: 'open' })}>
 								<RotateCcw size={16} /> Rouvrir
 							</button>
 						)}
-						<button className="btn btn-sm" onClick={() => fileInput.current?.click()} disabled={uploading}>
+						<button className="btn" onClick={() => fileInput.current?.click()} disabled={uploading}>
 							{uploading ? <span className="loading loading-spinner loading-sm" /> : <Camera size={16} />} Photo
 						</button>
 						<select
-							className="select select-sm w-auto"
+							className="select w-auto"
 							value={i.assigned_to ?? ''}
 							onChange={(e) => update.mutate({ assigned_to: e.target.value })}
 							aria-label="Assigné à"
@@ -152,7 +153,7 @@ export default function IssueDetail() {
 			</div>
 
 			{viewing && (
-				<div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setViewing(null)}>
+				<div data-noswipe="" className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setViewing(null)}>
 					<div className="flex justify-end gap-2 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
 						{(() => {
 							const p = i.photos.find((x) => x.id === viewing);
@@ -182,9 +183,9 @@ export default function IssueDetail() {
 				</div>
 			)}
 
-			<h2 className="font-semibold">Commentaires</h2>
+			<h2 className="text-xl">On en parle</h2>
 			<ul className="flex flex-col gap-3">
-				{i.comments.length === 0 && <li className="text-sm text-base-content/50">Pas encore de commentaire.</li>}
+				{i.comments.length === 0 && <li className="text-sm text-base-content/65">Pas encore de commentaire.</li>}
 				{i.comments.map((c) => (
 					<li key={c.id} className={`chat ${c.user_id === me.id ? 'chat-end' : 'chat-start'}`}>
 						<div className="chat-image">
@@ -193,7 +194,7 @@ export default function IssueDetail() {
 						<div className="chat-header text-xs opacity-70">
 							{c.user_name} · {ago(c.created_at)}
 						</div>
-						<div className={`chat-bubble whitespace-pre-wrap ${c.user_id === me.id ? 'chat-bubble-primary' : ''}`}>{c.body}</div>
+						<div className={`chat-bubble whitespace-pre-wrap text-lg ${c.user_id === me.id ? 'chat-bubble-primary' : 'bg-base-100'}`}>{c.body}</div>
 					</li>
 				))}
 			</ul>

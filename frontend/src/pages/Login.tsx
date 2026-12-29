@@ -1,17 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, KeyRound, Mail } from 'lucide-react';
-import { iconOn } from '../home/look';
 import { errorMessage, get, post } from '../lib/api';
-import { iconUrl } from '../lib/appIcon';
-import { syncBars } from '../lib/bars';
+import { Porch } from '../components/Porch';
 import { loginWithPasskey, passkeysSupported } from '../lib/passkey';
 
 type Tab = 'email' | 'password';
 
 export default function Login() {
 	const qc = useQueryClient();
-	useEffect(syncBars);
 	const config = useQuery({
 		queryKey: ['auth-config'],
 		queryFn: () => get<{ app_name: string; email_login: boolean; email_delivery: boolean }>('/auth/config'),
@@ -87,27 +84,24 @@ export default function Login() {
 	const appName = config.data?.app_name ?? 'Maison';
 
 	return (
-		<div data-bar-top="" data-bar-bottom="" className="min-h-dvh bg-base-200 flex flex-col items-center justify-center p-4 pt-safe">
-			<div className="w-full max-w-sm">
-				<div className="text-center mb-8">
-					<img src={iconUrl(iconOn(new Date()))} alt="" className="size-24 rounded-3xl mb-4 mx-auto" />
-					<h1 className="text-3xl font-bold">{appName}</h1>
-					<p className="text-base-content/60 mt-1">Entre, c’est ouvert</p>
-				</div>
-
-				<div className="card bg-base-100 shadow-xl">
+		<Porch>
+			<div className="paper">
 					<div className="card-body gap-4">
+						<div className="text-center">
+							<h1 className="text-4xl leading-none">{appName}</h1>
+							<p className="text-lg text-base-content/75 mt-1">Entre, c’est ouvert</p>
+						</div>
 						{passkeysSupported() && (
 							<>
 								<button className="btn btn-primary btn-lg w-full" onClick={passkey} disabled={busy}>
 									<Fingerprint /> Utiliser mon empreinte
 								</button>
-								<div className="divider my-0 text-xs text-base-content/50">ou</div>
+								<div className="divider my-0 text-sm text-base-content/70">ou</div>
 							</>
 						)}
 
 						{emailLogin && (
-						<div role="tablist" className="tabs tabs-box tabs-sm grid grid-cols-2">
+						<div role="tablist" className="tabs tabs-box grid grid-cols-2">
 							<button role="tab" className={`tab gap-1 ${tab === 'email' ? 'tab-active' : ''}`} onClick={() => setTab('email')}>
 								<Mail size={14} /> Code par e-mail
 							</button>
@@ -128,7 +122,7 @@ export default function Login() {
 									onChange={(e) => setEmail(e.target.value)}
 									required
 								/>
-								<button className="btn btn-neutral w-full" disabled={busy || !email}>
+								<button className="btn btn-lg w-full" disabled={busy || !email}>
 									{busy && <span className="loading loading-spinner loading-sm" />} Recevoir un code
 								</button>
 							</form>
@@ -155,7 +149,7 @@ export default function Login() {
 									autoFocus
 									required
 								/>
-								<button className="btn btn-neutral w-full" disabled={busy || code.length !== 6}>
+								<button className="btn btn-lg w-full" disabled={busy || code.length !== 6}>
 									{busy && <span className="loading loading-spinner loading-sm" />} Valider
 								</button>
 								<div className="flex justify-between text-sm">
@@ -191,7 +185,7 @@ export default function Login() {
 									onChange={(e) => setPassword(e.target.value)}
 									required
 								/>
-								<button className="btn btn-neutral w-full" disabled={busy}>
+								<button className="btn btn-lg w-full" disabled={busy}>
 									{busy && <span className="loading loading-spinner loading-sm" />} Se connecter
 								</button>
 							</form>
@@ -202,12 +196,9 @@ export default function Login() {
 								{error}
 							</div>
 						)}
+						<p className="text-center text-sm text-base-content/70">Pas de compte ? Demande à l’admin de la maison de t’ajouter.</p>
 					</div>
-				</div>
-				<p className="text-center text-xs text-base-content/50 mt-6">
-					Pas de compte ? Demande à l'admin de la maison de t'ajouter.
-				</p>
 			</div>
-		</div>
+		</Porch>
 	);
 }

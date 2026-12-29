@@ -25,7 +25,7 @@ export function IotAlerts({ query, showHistory = false }: { query: ReturnType<ty
 	return (
 		<section id="iot-alerts" className="min-w-0 flex flex-col gap-3 mb-4 scroll-mt-20" aria-label="Alertes des appareils">
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h2 className="font-semibold text-lg">Alertes des appareils</h2>
+				<h2 className="text-xl">Alertes des appareils</h2>
 				{!showHistory && me.features.includes('house') && <Link to="/house#iot-alerts" className="btn btn-ghost btn-xs">Voir Maison connectée</Link>}
 			</div>
 			{query.isPending && <Loading label="Vérification des alertes…" />}
@@ -58,19 +58,19 @@ export function IotAlerts({ query, showHistory = false }: { query: ReturnType<ty
 					{resolve.isError && resolve.variables === alert.id && <ErrorBox error={resolve.error} retry={() => markResolved(alert)} />}
 				</article>
 			))}
-			{showHistory && query.isSuccess && active.length === 0 && <p className="text-sm text-base-content/60">Aucune alerte en cours.</p>}
+			{showHistory && query.isSuccess && active.length === 0 && <p className="text-sm text-base-content/70">Aucune alerte en cours.</p>}
 			{showHistory && resolved.length > 0 && (
 				<div className="min-w-0 flex flex-col gap-2">
 					<h3 className="font-semibold">Alertes réglées récemment</h3>
 					<ul className="min-w-0 flex flex-col gap-2">
 						{resolved.map((alert) => (
-							<li key={alert.id} id={`iot-alert-${alert.id}`} className="min-w-0 rounded-box border border-base-300 bg-base-100 p-3 scroll-mt-20">
+							<li key={alert.id} id={`iot-alert-${alert.id}`} className="min-w-0 paper p-3 scroll-mt-20">
 								<div className="flex items-start justify-between gap-2">
-									<div className="min-w-0"><p className="font-medium break-words">{alert.title}</p><p className="text-sm text-base-content/60 break-words">{alert.device_name}</p></div>
+									<div className="min-w-0"><p className="font-medium break-words">{alert.title}</p><p className="text-sm text-base-content/70 break-words">{alert.device_name}</p></div>
 									<span className="badge badge-success badge-soft badge-sm shrink-0">Réglée</span>
 								</div>
 								{alert.body && <p className="text-sm mt-1 whitespace-pre-wrap break-words">{alert.body}</p>}
-								<p className="text-xs text-base-content/60 mt-2">Réglée le <AlertTime value={alert.resolved_at!} /> · Détectée le <AlertTime value={alert.created_at} /></p>
+								<p className="text-xs text-base-content/70 mt-2">Réglée le <AlertTime value={alert.resolved_at!} /> · Détectée le <AlertTime value={alert.created_at} /></p>
 							</li>
 						))}
 					</ul>

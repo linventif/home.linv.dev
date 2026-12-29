@@ -8,6 +8,7 @@ import { useAction, useMe } from '../lib/hooks';
 import type { Feed } from '../lib/types';
 import { useToast } from './toast';
 import { Field, Modal } from './ui';
+import { Thing } from './Thing';
 
 /** Calendriers externes importés + lien d'abonnement au calendrier familial. */
 export function CalendarsModal({ onClose }: { onClose: () => void }) {
@@ -48,18 +49,19 @@ export function CalendarsModal({ onClose }: { onClose: () => void }) {
 			<div className="flex flex-col gap-5">
 				<section>
 					<h4 className="font-semibold mb-1">Importer mon emploi du temps</h4>
-					<p className="text-sm text-base-content/60 mb-2">
+					<p className="text-sm text-base-content/70 mb-2">
 						Colle le lien ICS « secret » de ton agenda (Google Agenda : Paramètres → ton agenda → <i>Adresse secrète au format iCal</i> ; Outlook,
 						Pronote, ENT… ont aussi un lien d'export). Il est resynchronisé toutes les 30 minutes.
 					</p>
 					<ul className="flex flex-col gap-2 mb-3">
 						{feeds.data?.map((f) => (
-							<li key={f.id} className="flex items-center gap-2 rounded-box bg-base-200 p-2.5">
+							<li key={f.id} className="flex items-center gap-2 rounded-2xl bg-base-200 p-2.5">
+								<Thing name={EVENT_CATEGORIES[f.category]?.art ?? 'pin'} size={32} />
 								<div className="min-w-0 flex-1">
-									<div className="font-medium truncate">
-										{EVENT_CATEGORIES[f.category]?.emoji} {f.name}
+									<div className="font-bold truncate">
+										{f.name}
 									</div>
-									<div className={`text-xs truncate ${f.last_error ? 'text-error' : 'text-base-content/60'}`}>
+									<div className={`text-xs truncate ${f.last_error ? 'text-error' : 'text-base-content/70'}`}>
 										{f.last_error ?? (f.last_sync_at ? `Synchronisé ${ago(f.last_sync_at)}` : 'Jamais synchronisé')}
 									</div>
 								</div>
@@ -91,7 +93,7 @@ export function CalendarsModal({ onClose }: { onClose: () => void }) {
 								<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
 									{Object.entries(EVENT_CATEGORIES).map(([k, v]) => (
 										<option key={k} value={k}>
-											{v.emoji} {v.label}
+											{v.label}
 										</option>
 									))}
 								</select>
@@ -103,7 +105,7 @@ export function CalendarsModal({ onClose }: { onClose: () => void }) {
 								<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://… ou webcal://…" required />
 							</label>
 						</Field>
-						<button className="btn btn-neutral mt-2" disabled={add.isPending}>
+						<button className="btn btn-primary mt-2" disabled={add.isPending}>
 							{add.isPending && <span className="loading loading-spinner loading-sm" />} Importer
 						</button>
 					</form>
@@ -111,7 +113,7 @@ export function CalendarsModal({ onClose }: { onClose: () => void }) {
 
 				<section>
 					<h4 className="font-semibold mb-1">Voir l'agenda de la maison dans mon téléphone</h4>
-					<p className="text-sm text-base-content/60 mb-2">
+					<p className="text-sm text-base-content/70 mb-2">
 						Abonne-toi à ce lien depuis Google Agenda (<i>Autres agendas → À partir de l'URL</i>) ou le calendrier de ton téléphone : tu y verras
 						les événements de tout le monde et les réservations de voitures. Garde-le pour toi, il donne accès à l'agenda.
 					</p>

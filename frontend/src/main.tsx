@@ -8,6 +8,7 @@ import { ToastProvider } from './components/toast';
 import { Broken } from './components/Broken';
 import App from './App';
 import { initPwa } from './lib/pwa';
+import { houseFirst } from './lib/move';
 import { applyTheme } from './lib/theme';
 import './index.css';
 
@@ -32,6 +33,7 @@ queryClient.getQueryCache().subscribe((ev) => {
 });
 
 applyTheme();
+houseFirst();
 initPwa();
 
 createRoot(document.getElementById('root')!).render(

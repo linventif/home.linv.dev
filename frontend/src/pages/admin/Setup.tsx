@@ -15,7 +15,7 @@ export function SetupMembers() {
 		<div className="flex flex-col gap-3">
 			{members.isError && <ErrorBox error={members.error} retry={() => members.refetch()} />}
 			<ul className="flex flex-col gap-2">
-				{members.data?.map((m) => <li key={m.id} className="flex items-center gap-3 rounded-box bg-base-100 border border-base-300 p-3 text-lg font-medium"><Avatar userId={m.id} avatarAt={m.avatar_at} face={m.face} name={m.name} color={m.color} size="md" /> {m.name}</li>)}
+				{members.data?.map((m) => <li key={m.id} className="flex items-center gap-3 paper p-3 text-lg font-medium"><Avatar userId={m.id} avatarAt={m.avatar_at} face={m.face} name={m.name} color={m.color} size="md" /> {m.name}</li>)}
 			</ul>
 			<button className="btn btn-lg" onClick={() => setAdding(true)}><UserPlus size={20} /> Ajouter une personne</button>
 			{adding && <UserModal user={null} onClose={() => setAdding(false)} />}

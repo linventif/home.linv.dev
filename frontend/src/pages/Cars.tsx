@@ -32,19 +32,19 @@ export default function Cars() {
 		<>
 			<PageHeader
 				title="Voitures"
-				subtitle={cars.data && (out === 0 ? 'Toutes les voitures sont là' : `${out} voiture${out > 1 ? 's' : ''} sortie${out > 1 ? 's' : ''}`)}
+				subtitle={cars.data && (out === 0 ? 'Elles sont toutes là' : `${out} voiture${out > 1 ? 's' : ''} sortie${out > 1 ? 's' : ''}`)}
 				action={me.role === 'admin' && <button className="btn btn-ghost btn-sm" onClick={() => setReasons(true)}><Settings2 size={16} />Priorités</button>}
 			/>
 			{cars.isPending && <Loading />}
 			{cars.isError && <ErrorBox error={cars.error} retry={() => cars.refetch()} />}
 			{cars.data?.length === 0 && (
-				<Empty icon="🚗" title="Aucune voiture pour l'instant">
+				<Empty art="car" title="Aucune voiture pour l'instant">
 					<button className="btn btn-primary btn-sm mt-2" onClick={() => setAdding(true)}>
 						Ajouter une voiture
 					</button>
 				</Empty>
 			)}
-			<div className="grid gap-4 sm:grid-cols-2">
+			<div className="grid gap-4 sm:grid-cols-2 deal">
 				{cars.data?.map((c) => <CarCard key={c.id} car={c} />)}
 			</div>
 			<Fab onClick={() => setAdding(true)} label="Ajouter une voiture" />
@@ -135,7 +135,7 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 						</div>
 					)}
 					<PhotoPicker files={photo} onChange={setPhoto} max={1} />
-					{removePhoto && photo.length === 0 && <p className="text-xs text-base-content/60">La photo sera supprimée à l'enregistrement.</p>}
+					{removePhoto && photo.length === 0 && <p className="text-xs text-base-content/70">La photo sera supprimée à l'enregistrement.</p>}
 				</Field>
 				<div className="grid grid-cols-2 gap-3">
 					<Field label="Plaque">

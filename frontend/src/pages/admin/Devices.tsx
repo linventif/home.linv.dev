@@ -10,6 +10,7 @@ import { DeviceReports, StateView } from '../../components/DeviceCard';
 import { DeviceAlertRules } from '../../components/DeviceAlertRules';
 import { useToast } from '../../components/toast';
 import { ErrorBox, Field, Loading, Modal } from '../../components/ui';
+import { Thing } from '../../components/Thing';
 
 const KEYS = [['admin', 'devices'], ['devices']];
 
@@ -53,25 +54,25 @@ export default function DevicesTab() {
 
 	return (
 		<>
-			<div className="flex justify-between items-center mb-3 gap-2">
-				<p className="text-sm text-base-content/60">
+			<div className="flex flex-wrap justify-between items-center mb-3 gap-3">
+				<p className="flex-1 basis-60 text-base-content/75">
 					Chaque appareil a sa propre clé. Il publie son état et récupère les actions demandées depuis l'appli.
 				</p>
-				<button className="btn btn-primary btn-sm shrink-0" onClick={() => setEditing('new')}>
+				<button className="btn btn-primary max-sm:w-full" onClick={() => setEditing('new')}>
 					<Plus size={16} /> Enregistrer un appareil
 				</button>
 			</div>
-			{devices.data.length === 0 && <p className="text-sm text-base-content/50">Aucun appareil enregistré.</p>}
+			{devices.data.length === 0 && <p className="text-sm text-base-content/65">Aucun appareil enregistré.</p>}
 			<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 				{devices.data.map((d) => (
-					<div key={d.id} className={`card min-w-0 bg-base-100 border border-base-300 ${d.disabled ? 'opacity-60' : ''}`}>
+					<div key={d.id} className={`card min-w-0 paper ${d.disabled ? 'opacity-60' : ''}`}>
 						<div className="card-body min-w-0 p-4 gap-2">
 							<div className="flex items-start justify-between gap-2">
 								<div>
-									<div className="font-semibold">
-										{DEVICE_KINDS[d.kind]?.emoji} {d.name}
+									<div className="text-lg font-bold flex items-center gap-2">
+										<Thing name={DEVICE_KINDS[d.kind]?.art ?? 'device'} size={30} /> {d.name}
 									</div>
-									<div className="text-xs text-base-content/60 font-mono">
+									<div className="text-xs text-base-content/70 font-mono">
 										{d.token_prefix}… · {d.last_seen_at ? `vu ${ago(d.last_seen_at)}` : 'jamais connecté'}
 										{d.last_ip && ` · ${d.last_ip}`}
 									</div>
@@ -82,11 +83,11 @@ export default function DevicesTab() {
 							</div>
 							<StateView state={d.last_state} />
 							<DeviceReports deviceId={d.id} deviceName={d.name} />
-							<section className="min-w-0 rounded-box border border-base-300 p-3 text-sm" aria-label={`Alertes automatiques de ${d.name}`}>
+							<section className="min-w-0 rounded-2xl bg-base-200 p-3 text-sm" aria-label={`Alertes automatiques de ${d.name}`}>
 								<h3 className="font-semibold mb-2">Alertes automatiques</h3>
-								{(d.alert_rules ?? []).length === 0 ? <p className="text-base-content/50">Aucune alerte automatique.</p> : (
+								{(d.alert_rules ?? []).length === 0 ? <p className="text-base-content/65">Aucune alerte automatique.</p> : (
 									<ul className="flex flex-col gap-2">
-										{d.alert_rules.map((rule) => <li key={rule.event} className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-medium break-words">{rule.title}</span><span className={`badge badge-sm ${rule.enabled ? 'badge-success badge-soft' : 'badge-ghost'}`}>{rule.enabled ? 'Activée' : 'Désactivée'}</span></div><p className="text-xs text-base-content/60 break-all">{rule.event} · Alerte pour tous les membres</p></li>)}
+										{d.alert_rules.map((rule) => <li key={rule.event} className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-medium break-words">{rule.title}</span><span className={`badge badge-sm ${rule.enabled ? 'badge-success badge-soft' : 'badge-ghost'}`}>{rule.enabled ? 'Activée' : 'Désactivée'}</span></div><p className="text-xs text-base-content/70 break-all">{rule.event} · Alerte pour tous les membres</p></li>)}
 									</ul>
 								)}
 							</section>
@@ -197,7 +198,7 @@ function DeviceModal({ device, onClose, onCreated }: { device: Device | null; on
 						>
 							{Object.entries(DEVICE_KINDS).map(([k, v]) => (
 								<option key={k} value={k}>
-									{v.emoji} {v.label}
+									{v.label}
 								</option>
 							))}
 						</select>
@@ -331,7 +332,7 @@ void reportAndPoll(float poolTemp, bool relay) {
 						</button>
 					</div>
 				</details>
-				<p className="text-xs text-base-content/60">
+				<p className="text-xs text-base-content/70">
 					L'appareil appelle <code>/api/device/report</code> toutes les 10 à 30 s : c'est son battement de cœur (« en ligne »), sa publication
 					d'état et la récupération des actions demandées. Une action non récupérée dans les 10 minutes expire.
 				</p>

@@ -129,6 +129,9 @@ export interface Car {
 	is_electric: boolean;
 	/** Drawing of the car, see components/CarShape.tsx. */
 	shape: string | null;
+	/** Only while an electric car is parked. */
+	charge: 'charging' | 'charged' | null;
+	charge_at: string | null;
 	seats: number | null;
 	mileage: number | null;
 	notes: string | null;

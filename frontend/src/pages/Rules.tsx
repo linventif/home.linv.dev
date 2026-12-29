@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { BookOpen, Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { useConfirm } from '../components/confirm';
 import { del, get, patch, post } from '../lib/api';
 import { ago } from '../lib/format';
 import { useAction } from '../lib/hooks';
 import type { HouseRule } from '../lib/types';
+import { Thing, type ThingName } from '../components/Thing';
 import { Empty, ErrorBox, Fab, Field, Loading, Modal, PageHeader } from '../components/ui';
 
 export const RULE_CATEGORIES: Record<HouseRule['category'], string> = { house: 'Maison', cars: 'Voitures', animals: 'Animaux', other: 'Autre' };
+
+const ART: Record<HouseRule['category'], ThingName> = { house: 'house', cars: 'car', animals: 'paw', other: 'smile' };
 
 export default function Rules() {
 	const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<HouseRule[]>('/rules'), refetchInterval: 60_000 });
@@ -26,26 +29,25 @@ export default function Rules() {
 	}, { replace: true });
 	return (
 		<>
-			<PageHeader title="Règles de la maison" subtitle="Les habitudes à partager et à retrouver facilement" />
-			<div className="flex flex-wrap gap-2 mb-4" aria-label="Filtrer les règles">
+			<PageHeader title="Règles" subtitle="Nos habitudes, pour tout le monde" />
+			<div className="strip mb-3" aria-label="Filtrer les règles">
 				{[['', 'Toutes'], ...Object.entries(RULE_CATEGORIES)].map(([value, label]) => (
-					<button key={value} className={`btn btn-sm ${category === value ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={category === value} onClick={() => filter(value!)}>{label}</button>
+					<button key={value} className={`btn btn-sm rounded-full ${category === value ? 'btn-primary' : ''}`} aria-pressed={category === value} onClick={() => filter(value!)}>{label}</button>
 				))}
 			</div>
 			{rules.isPending && <Loading />}
 			{rules.isError && <ErrorBox error={rules.error} retry={() => rules.refetch()} />}
-			{rules.isSuccess && visible.length === 0 && <Empty icon={<BookOpen size={32} />} title="Aucune règle ici"><p className="text-sm">Ajoute les habitudes utiles à toute la maison.</p></Empty>}
-			<div className="flex flex-col gap-3">
+			{rules.isSuccess && visible.length === 0 && <Empty art="book" title="Aucune règle ici"><p className="text-sm">Ajoute les habitudes utiles à toute la maison.</p></Empty>}
+			<div className="grid gap-4 sm:grid-cols-2 deal">
 				{visible.map((rule) => (
-					<article key={rule.id} className="card bg-base-100 border border-base-300">
-						<div className="card-body p-4 gap-2">
-							<div className="flex items-start justify-between gap-3">
-								<div className="min-w-0"><span className="badge badge-ghost badge-sm mb-2">{RULE_CATEGORIES[rule.category]}</span><h2 className="text-lg font-semibold break-words">{rule.title}</h2></div>
-								<button className="btn btn-ghost btn-sm btn-square shrink-0" onClick={() => setEditing(rule)} aria-label={`Modifier la règle ${rule.title}`}><Pencil size={17} /></button>
-							</div>
-							{rule.body && <p className="whitespace-pre-wrap break-words">{rule.body}</p>}
-							{rule.updated_by_name && <p className="text-xs text-base-content/50 mt-1">{rule.updated_by_name} · {ago(rule.updated_at)}</p>}
+					<article key={rule.id} className="framed">
+						<div className="flex items-start gap-2">
+							<Thing name={ART[rule.category]} size={38} />
+							<h2 className="flex-1 min-w-0 text-xl leading-tight break-words self-center">{rule.title}</h2>
+							<button className="btn btn-ghost btn-sm btn-circle shrink-0 -mr-1.5" onClick={() => setEditing(rule)} aria-label={`Modifier la règle ${rule.title}`}><Pencil size={18} /></button>
 						</div>
+						{rule.body && <p className="whitespace-pre-wrap break-words leading-snug">{rule.body}</p>}
+						{rule.updated_by_name && <p className="text-sm text-base-content/70">{rule.updated_by_name}, {ago(rule.updated_at)}</p>}
 					</article>
 				))}
 			</div>

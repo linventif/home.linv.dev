@@ -36,7 +36,7 @@ export function ChoreJournal({ compact = false }: { compact?: boolean }) {
 	return (
 		<section className="flex flex-col gap-2">
 			<div className="flex items-center justify-between gap-3">
-				<h2 className="font-semibold text-lg">{data.day === data.today ? 'Fait aujourd’hui' : 'Actions du jour'}</h2>
+				<h2 className="text-xl">{data.day === data.today ? 'Fait aujourd’hui' : 'Actions du jour'}</h2>
 				{compact && <Link to="/chores?view=journal" className="btn btn-ghost btn-sm">Tout le journal</Link>}
 			</div>
 			{!compact && (
@@ -47,8 +47,8 @@ export function ChoreJournal({ compact = false }: { compact?: boolean }) {
 					<button type="button" className="btn btn-ghost btn-sm" disabled={data.day === data.today} onClick={() => setParams((current) => { const next = new URLSearchParams(current); next.delete('day'); return next; }, { replace: true })}>Aujourd’hui</button>
 				</div>
 			)}
-			{entries.length === 0 ? <p className="text-sm text-base-content/60">{data.day === data.today ? 'Les tâches cochées et les actions notées apparaîtront ici.' : 'Aucune action notée pour ce jour.'}</p> : (
-				<ul className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
+			{entries.length === 0 ? <p className="text-sm text-base-content/70">{data.day === data.today ? 'Les tâches cochées et les actions notées apparaîtront ici.' : 'Aucune action notée pour ce jour.'}</p> : (
+				<ul className="paper rows">
 					{entries.map((entry) => <JournalRow key={entry.id} entry={entry} timezone={data.timezone} />)}
 				</ul>
 			)}
@@ -65,10 +65,10 @@ function JournalRow({ entry, timezone }: { entry: ChoreLogEntry; timezone: strin
 	});
 	return (
 		<li className="flex items-start gap-3 p-3">
-			<Avatar name={entry.user_name} color={entry.user_color} userId={entry.user_id} />
+			<Avatar name={entry.user_name} color={entry.user_color} userId={entry.user_id} size="md" />
 			<div className="flex-1 min-w-0">
-				<p className="font-medium break-words">{entry.title}</p>
-				<p className="text-sm text-base-content/60 mt-0.5">{entry.user_name ?? 'Un membre'} · <time dateTime={entry.completed_at} title={timezone}>{journalTime(entry.completed_at, timezone)}</time></p>
+				<p className="font-bold text-lg leading-tight break-words">{entry.title}</p>
+				<p className="text-sm text-base-content/70 mt-0.5">{entry.user_name ?? 'Un membre'} · <time dateTime={entry.completed_at} title={timezone}>{journalTime(entry.completed_at, timezone)}</time></p>
 			</div>
 			{entry.undo_available && <button className="btn btn-ghost btn-sm shrink-0" disabled={undo.isPending} onClick={() => undo.mutate(undefined, { onError: (error) => { if (error instanceof ApiError && error.status === 409) for (const queryKey of JOURNAL_KEYS) qc.invalidateQueries({ queryKey }); } })} aria-label={`Annuler « ${entry.title} »`}><Undo2 size={16} /><span className="hidden sm:inline">Annuler</span></button>}
 		</li>

@@ -67,12 +67,12 @@ export function QuickLogModal({ onClose, onRecorded }: { onClose: () => void; on
 				<div className="mt-4 border-t border-base-300 pt-3">
 					<h4 className="font-medium text-sm mb-2">Tâches prévues aujourd’hui</h4>
 					<div className="flex flex-col gap-2">
-						{due.slice(0, 3).map((chore) => <button key={chore.id} type="button" className="btn btn-soft justify-start h-auto min-h-11 py-3 text-left" disabled={save.isPending || !allowed} onClick={() => submit({ source: 'chore', chore })} aria-label={`Marquer « ${chore.title} » comme faite`}><Check size={17} className="shrink-0" /><span className="break-words">{chore.title}{chore.due_time && <span className="font-normal text-base-content/60"> · {chore.due_time}</span>}</span></button>)}
+						{due.slice(0, 3).map((chore) => <button key={chore.id} type="button" className="btn btn-soft justify-start h-auto min-h-11 py-3 text-left" disabled={save.isPending || !allowed} onClick={() => submit({ source: 'chore', chore })} aria-label={`Marquer « ${chore.title} » comme faite`}><Check size={17} className="shrink-0" /><span className="break-words">{chore.title}{chore.due_time && <span className="font-normal text-base-content/70"> · {chore.due_time}</span>}</span></button>)}
 					</div>
-					{due.length > 3 && <p className="text-sm text-base-content/60 mt-2">Les autres tâches restent accessibles dans la page Tâches.</p>}
+					{due.length > 3 && <p className="text-sm text-base-content/70 mt-2">Les autres tâches restent accessibles dans la page Tâches.</p>}
 				</div>
 			)}
-			<p className="text-sm text-base-content/60 mt-3">Tu peux noter une action plusieurs fois dans la journée. Tu pourras l’annuler dans le journal en cas d’erreur.</p>
+			<p className="text-sm text-base-content/70 mt-3">Tu peux noter une action plusieurs fois dans la journée. Tu pourras l’annuler dans le journal en cas d’erreur.</p>
 		</Modal>
 	);
 }

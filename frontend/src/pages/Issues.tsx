@@ -11,6 +11,7 @@ import { get, post } from '../lib/api';
 import { ISSUE_CATEGORIES, STATUSES, ago } from '../lib/format';
 import { useAction, useMe, useMembers } from '../lib/hooks';
 import type { Issue } from '../lib/types';
+import { Thing } from '../components/Thing';
 import { Avatar, Empty, ErrorBox, Fab, Field, Loading, Modal, More, PageHeader } from '../components/ui';
 
 /** Shortcuts for the most common ones. */
@@ -38,8 +39,8 @@ export default function Issues() {
 
 	return (
 		<>
-			<PageHeader title="Soucis" subtitle="Ce qui est cassé ou à régler à la maison" />
-			<div role="tablist" className="tabs tabs-box mb-4 w-fit">
+			<PageHeader title="Soucis" subtitle="Ce qui est cassé, on le note ici" />
+			<div role="tablist" className="tabs tabs-box mb-4 [&>*]:flex-1">
 				<button role="tab" className={`tab ${status === 'open' ? 'tab-active' : ''}`} onClick={() => setStatus('open')}>
 					À faire
 				</button>
@@ -50,9 +51,9 @@ export default function Issues() {
 			{issues.isPending && <Loading />}
 			{issues.isError && <ErrorBox error={issues.error} retry={() => issues.refetch()} />}
 			{issues.data?.length === 0 && (
-				<Empty icon={status === 'open' ? '✨' : '📭'} title={status === 'open' ? 'Aucun souci, tout va bien !' : 'Rien de réglé pour l’instant'} />
+				<Empty art={status === 'open' ? 'star' : 'box'} title={status === 'open' ? 'Aucun souci, tout va bien !' : 'Rien de réglé pour l’instant'} />
 			)}
-			<ul className="flex flex-col gap-2">
+			<ul className="flex flex-col gap-3 deal">
 				{issues.data?.map((i) => (
 					<li key={i.id}>
 						<IssueRow issue={i} />
@@ -68,39 +69,30 @@ export default function Issues() {
 export function IssueRow({ issue: i }: { issue: Issue }) {
 	const cat = ISSUE_CATEGORIES[i.category] ?? ISSUE_CATEGORIES.other!;
 	return (
-		<Link to={`/issues/${i.id}`} className="flex items-center gap-3 rounded-box bg-base-100 border border-base-300 p-3 hover:border-primary transition">
-			{i.cover_photo ? (
-				<img src={`/api/issues/photos/${i.cover_photo}`} alt="" loading="lazy" className="w-10 h-10 rounded-xl object-cover shrink-0" />
-			) : (
-				<div className="text-2xl w-10 h-10 grid place-items-center rounded-xl bg-base-200 shrink-0">{cat.emoji}</div>
-			)}
+		<Link to={`/issues/${i.id}`} className="paper flex items-center gap-3 p-3 transition active:translate-y-0.5">
+			<span className="relative shrink-0">
+				{i.cover_photo ? (
+					<img src={`/api/issues/photos/${i.cover_photo}`} alt="" loading="lazy" className="size-15 rounded-2xl object-cover" />
+				) : (
+					<span className="size-15 grid place-items-center rounded-2xl bg-[#cdd6f4]"><Thing name={cat.art} size={40} className={i.status === 'open' ? 'wobble' : ''} /></span>
+				)}
+				{i.assigned_to_name && <span className="absolute -bottom-1.5 -right-1.5 rounded-full ring-2 ring-base-100"><Avatar userId={i.assigned_to} name={i.assigned_to_name} size="xs" /></span>}
+			</span>
 			<div className="min-w-0 flex-1">
-				<div className="font-medium leading-tight break-words">{i.title}</div>
-				<div className="text-xs text-base-content/60 mt-0.5">
-					{i.reported_by_name ?? '?'} · {ago(i.created_at)}
+				<div className="text-lg font-bold leading-tight break-words">{i.title}</div>
+				<div className="text-sm text-base-content/70 mt-0.5 leading-snug">
+					{i.reported_by_name ?? '?'}, {ago(i.created_at)}
 					{i.location && ` · ${i.location}`}
 					{i.status === 'resolved' && i.resolved_by_name && ` · réglé par ${i.resolved_by_name}`}
 				</div>
+				{(i.photo_count > 1 || i.comment_count > 0) && (
+					<div className="flex items-center gap-3 text-sm text-base-content/70 mt-0.5">
+						{i.photo_count > 1 && <span className="flex items-center gap-1"><Camera size={15} /> {i.photo_count}</span>}
+						{i.comment_count > 0 && <span className="flex items-center gap-1"><MessageCircle size={15} /> {i.comment_count}</span>}
+					</div>
+				)}
 			</div>
-			<div className="flex flex-col items-end gap-1 shrink-0">
-				<div className="flex items-center gap-1.5 whitespace-nowrap">
-					{i.priority === 'high' && i.status !== 'resolved' && <span className="badge badge-error badge-sm">Urgent</span>}
-					<span className={`badge badge-sm badge-soft ${STATUSES[i.status]!.badge}`}>{STATUSES[i.status]!.label}</span>
-				</div>
-				<div className="flex items-center gap-1 text-xs text-base-content/60">
-					{i.photo_count > 0 && (
-						<span className="flex items-center gap-0.5">
-							<Camera size={12} /> {i.photo_count}
-						</span>
-					)}
-					{i.comment_count > 0 && (
-						<span className="flex items-center gap-0.5">
-							<MessageCircle size={12} /> {i.comment_count}
-						</span>
-					)}
-					{i.assigned_to_name && <Avatar userId={i.assigned_to} name={i.assigned_to_name} size="xs" />}
-				</div>
-			</div>
+			{i.priority === 'high' && i.status !== 'resolved' ? <span className="stamp">Urgent</span> : i.status !== 'open' && <span className={`badge ${i.status === 'resolved' ? 'badge-success text-white' : 'badge-soft badge-info'}`}>{STATUSES[i.status]!.label}</span>}
 		</Link>
 	);
 }
@@ -149,10 +141,10 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 					create.mutate();
 				}}
 			>
-				<div className="rounded-box border-2 border-dashed border-primary/40 bg-primary/5 p-4">
+				<div className="rounded-3xl border-3 border-dashed border-primary/40 bg-primary/8 p-4">
 					{photos.length === 0 && (
 						<p className="flex items-center gap-3 mb-3 text-base font-semibold">
-							<Camera size={26} className="shrink-0 text-primary" aria-hidden="true" /> Une photo, si tu peux
+							<Thing name="camera" size={44} /> Une photo, si tu peux
 						</p>
 					)}
 					<PhotoPicker files={photos} onChange={setPhotos} />
@@ -166,14 +158,14 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 							<button
 								key={p.title}
 								type="button"
-								className="btn btn-sm rounded-full"
+								className="btn btn-sm rounded-full pl-2"
 								onClick={() => {
 									setTitle(p.title);
 									setCategory(p.category);
 									setLocation(p.location ?? '');
 								}}
 							>
-								{ISSUE_CATEGORIES[p.category]?.emoji} {p.title}
+								<Thing name={ISSUE_CATEGORIES[p.category]?.art ?? 'pin'} size={24} /> {p.title}
 							</button>
 						))}
 					</div>
@@ -191,7 +183,7 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 							<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
 								{Object.entries(ISSUE_CATEGORIES).map(([k, v]) => (
 									<option key={k} value={k}>
-										{v.emoji} {v.label}
+										{v.label}
 									</option>
 								))}
 							</select>

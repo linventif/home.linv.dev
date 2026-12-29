@@ -114,6 +114,28 @@ export function CarDrawing({ shape, color, away = false }: { shape: string; colo
 	);
 }
 
+/** Room taken on the left of a car by its wall box. */
+export const PLUG = 15;
+/** Wall box and cable of a plugged car, drawn before the car on the same canvas. */
+export function CarPlug({ charge }: { charge: 'charging' | 'charged' }) {
+	const busy = charge === 'charging';
+	return (
+		<>
+			<rect x="-14" y="-3" width="13" height="19" rx="3" fill="#fbfbfd" stroke="#8d8478" strokeWidth="1.200" />
+			<path d="M-6.500 0l-4 6h3l-1 4.500 4.500-6.500h-3l1.500-4Z" fill={busy ? '#f0a500' : '#2f9e58'} />
+			<circle className={busy ? 'mo-light' : undefined} cx="-7.500" cy="13" r="1.500" fill={busy ? '#3dbb6a' : '#2f9e58'} />
+			<path d="M-7.500 16v13c0 15 13 14 20 2" fill="none" stroke="#33241c" strokeWidth="3" strokeLinecap="round" />
+			{busy && <path className="mo-flow" d="M-7.500 16v13c0 15 13 14 20 2" fill="none" stroke="#7ee08a" strokeWidth="1.500" strokeDasharray="4 6" strokeLinecap="round" />}
+		</>
+	);
+}
+/** Little bolts over a car that is filling up. */
+export function CarBolts() {
+	return [28, 45, 60].map((x, i) => (
+		<g key={x} className="mo-bolt" style={{ animationDelay: `${-i * 0.8}s` }}><path d={`M${x} ${-9 + (i % 2) * 3}l-5 7.500h3.700l-1.600 6 6-8.500h-3.700l1.900-5Z`} fill="#ffca3a" stroke="#fff" strokeWidth="1.200" strokeLinejoin="round" paintOrder="stroke" /></g>
+	));
+}
+
 export function CarPicture({ shape, color, className }: { shape: string; color: string; className?: string }) {
 	return <svg viewBox="0 -1 89 51" className={className} aria-hidden="true"><CarDrawing shape={shape} color={color} /></svg>;
 }

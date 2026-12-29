@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, Copy, Fingerprint, KeyRound, LayoutDashboard, Lock, LogOut, MonitorSmartphone, Plug, Smile, Trash2 } from 'lucide-react';
+import { CalendarDays, Copy, Fingerprint, KeyRound, LayoutDashboard, Lock, LogOut, Plug, Smile, Trash2 } from 'lucide-react';
 import { useConfirm } from '../components/confirm';
 import { del, get, patch, post } from '../lib/api';
 import { ago } from '../lib/format';
@@ -15,6 +15,7 @@ import { useToast } from '../components/toast';
 import { IconChoice } from '../components/IconChoice';
 import { ThemeChoice } from '../components/ThemeChoice';
 import { Avatar, Field, Modal, More, PageHeader } from '../components/ui';
+import { Thing } from '../components/Thing';
 import { useVerified, type WithVerify } from '../components/verified';
 import { nativeVersion } from '../lib/native';
 
@@ -75,17 +76,17 @@ export default function Profile() {
 	const logout = useLogout();
 
 	return (
-		<div className="flex flex-col gap-5">
-			<PageHeader title="Mon compte" />
+		<div className="flex flex-col gap-5 deal">
+			<PageHeader title="Mon compte" subtitle={`Salut ${me.name.split(' ')[0]} !`} />
 			<Modal open={face} onClose={() => setFace(false)} title="Ma tête"><MyFace /></Modal>
 
-			<div className="card bg-base-100 border border-base-300">
+			<div className="card paper">
 				<div className="card-body p-4 gap-3">
 					<div className="flex items-center gap-4">
-						<Avatar name={me.name} color={me.color} size="lg" userId={me.id} avatarAt={me.avatar_at} face={me.face} />
+						<button onClick={() => setFace(true)} aria-label="Changer ma tête" className="hop-hover"><Avatar name={me.name} color={me.color} size="xl" userId={me.id} avatarAt={me.avatar_at} face={me.face} /></button>
 						<div className="min-w-0">
-							<div className="font-semibold text-lg">{me.name}</div>
-							<div className="text-sm text-base-content/60 truncate">
+							<div className="font-bold text-2xl leading-tight">{me.name}</div>
+							<div className="text-sm text-base-content/70 truncate">
 								@{me.username}
 								{me.email && ` · ${me.email}`}
 							</div>
@@ -112,9 +113,9 @@ export default function Profile() {
 				</div>
 			</div>
 
-			<section className="card bg-base-100 border border-base-300">
+			<section className="card paper">
 				<div className="card-body p-4 gap-3">
-					<h2 className="font-bold text-xl">À ton goût</h2>
+					<h2 className="text-xl flex items-center gap-2"><Thing name="paint" size={32} /> À ton goût</h2>
 					<ThemeChoice />
 					<IconChoice />
 				</div>
@@ -124,10 +125,10 @@ export default function Profile() {
 
 			<PushPreferences />
 
-			<section className="card bg-base-100 border border-base-300">
+			<section className="card paper">
 				<div className="card-body p-4 gap-3">
-					<h2 className="font-bold text-xl flex items-center gap-2">
-						<Fingerprint size={18} /> Connexion
+					<h2 className="text-xl flex items-center gap-2">
+						<Thing name="key" size={32} /> Connexion
 					</h2>
 					<ul className="flex flex-col gap-2">
 						{passkeys.data?.map((p) => (
@@ -135,7 +136,7 @@ export default function Profile() {
 								<Fingerprint size={18} className="opacity-60" />
 								<div className="flex-1 min-w-0">
 									<div className="font-medium truncate">{p.name}</div>
-									<div className="text-xs text-base-content/60">
+									<div className="text-xs text-base-content/70">
 										Ajoutée {ago(p.created_at)}
 										{p.last_used_at && ` · utilisée ${ago(p.last_used_at)}`}
 									</div>
@@ -160,7 +161,7 @@ export default function Profile() {
 							<KeyRound size={16} /> {me.has_password ? 'Changer le mot de passe' : 'Définir un mot de passe'}
 						</button>
 					</div>
-					<p className="text-xs text-base-content/60">
+					<p className="text-xs text-base-content/70">
 						Tu te connectes avec l’empreinte ou le code de ton téléphone, sans rien taper.
 					</p>
 					<div className="divider my-0" />
@@ -169,7 +170,7 @@ export default function Profile() {
 							<div className="font-medium flex items-center gap-2">
 								<Lock size={16} /> Verrouiller l'appli
 							</div>
-							<div className="text-xs text-base-content/60">
+							<div className="text-xs text-base-content/70">
 								{me.passkeys > 0 ? 'Empreinte demandée après une période sans utiliser l’appli.' : 'Active d’abord ton empreinte.'}
 							</div>
 						</div>
@@ -191,25 +192,25 @@ export default function Profile() {
 			</section>
 
 			<div className="grid gap-2 sm:grid-cols-2">
-				<button className="btn justify-start" onClick={() => setCalendars(true)}>
+				<button className="btn btn-lg justify-start" onClick={() => setCalendars(true)}>
 					<CalendarDays size={18} /> Relier un autre calendrier
 				</button>
 				{me.role === 'admin' && (
-					<Link to="/admin" className="btn justify-start">
+					<Link to="/admin" className="btn btn-lg justify-start">
 						<LayoutDashboard size={18} /> Réglages de la maison
 					</Link>
 				)}
-				<button className="btn btn-error btn-soft justify-start" onClick={logout}>
+				<button className="btn btn-lg btn-error btn-soft justify-start" onClick={logout}>
 					<LogOut size={18} /> Se déconnecter
 				</button>
 			</div>
 
 			<More label="Avancé">
-			<section className="card bg-base-100 border border-base-300">
+			<section className="card paper">
 				<div className="card-body p-4 gap-3">
 					<div className="flex items-center justify-between">
-						<h2 className="font-bold text-xl flex items-center gap-2">
-							<MonitorSmartphone size={18} /> Appareils connectés
+						<h2 className="text-xl flex items-center gap-2">
+							<Thing name="device" size={32} /> Appareils connectés
 						</h2>
 						{(sessions.data?.length ?? 0) > 1 && (
 							<button className="btn btn-ghost btn-xs" onClick={() => ask('Déconnecter tes autres appareils ? Il faudra t’y reconnecter. Tes accès pour la domotique sont coupés aussi.', () => revokeOthers.mutate())}>
@@ -221,9 +222,9 @@ export default function Profile() {
 						{sessions.data?.map((s) => (
 							<li key={s.id} className="flex justify-between gap-2">
 								<span>
-									{shortUa(s.user_agent)} <span className="text-base-content/50">· {METHOD[s.method] ?? s.method}</span>
+									{shortUa(s.user_agent)} <span className="text-base-content/65">· {METHOD[s.method] ?? s.method}</span>
 								</span>
-								<span className="text-base-content/60 shrink-0">{s.current ? 'cet appareil' : ago(s.last_seen_at)}</span>
+								<span className="text-base-content/70 shrink-0">{s.current ? 'cet appareil' : ago(s.last_seen_at)}</span>
 							</li>
 						))}
 					</ul>
@@ -232,7 +233,7 @@ export default function Profile() {
 				<div className="mt-2"><ApiTokens /></div>
 			</More>
 
-			{nativeVersion() && <p className="text-center text-xs text-base-content/50">Appli Android {nativeVersion()}, mise à jour automatique</p>}
+			{nativeVersion() && <p className="text-center text-xs text-base-content/65">Appli Android {nativeVersion()}, mise à jour automatique</p>}
 
 			{calendars && <CalendarsModal onClose={() => setCalendars(false)} />}
 			{pwOpen && <PasswordModal hasPassword={me.has_password} withVerify={verified} onClose={() => setPwOpen(false)} />}
@@ -299,7 +300,7 @@ function ApiTokens() {
 	const remove = useAction((id: string) => del(`/account/tokens/${id}`), { invalidate: [['tokens']], success: 'Jeton révoqué' });
 	return (
 		<>
-			<button className="btn justify-start" onClick={() => setOpen(true)}>
+			<button className="btn btn-lg justify-start" onClick={() => setOpen(true)}>
 				<Plug size={18} /> Accès pour la domotique
 			</button>
 			<Modal
@@ -310,7 +311,7 @@ function ApiTokens() {
 				}}
 				title="Accès pour la domotique"
 			>
-				<p className="text-sm text-base-content/60 mb-3">
+				<p className="text-sm text-base-content/70 mb-3">
 					Pour qu'un script, Home Assistant ou un ESP32 utilise l'API du hub en ton nom : en-tête <code>Authorization: Bearer hub_…</code>.
 					Un accès inutilisé pendant 90 jours s’efface, et tous s’effacent quand tu changes ton mot de passe.
 				</p>
@@ -333,7 +334,7 @@ function ApiTokens() {
 						<li key={t.id} className="flex items-center gap-2 rounded-box bg-base-200 p-2.5 text-sm">
 							<div className="flex-1 min-w-0">
 								<div className="font-medium">{t.name}</div>
-								<div className="text-xs text-base-content/60 font-mono">
+								<div className="text-xs text-base-content/70 font-mono">
 									{t.prefix}… · {t.last_used_at ? `utilisé ${ago(t.last_used_at)}` : 'jamais utilisé'}
 								</div>
 							</div>

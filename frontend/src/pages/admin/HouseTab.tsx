@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { get, put } from '../../lib/api';
 import { useAction } from '../../lib/hooks';
 import { ROOMS, openRooms } from '../../lib/rooms';
+import { Thing } from '../../components/Thing';
 import type { HouseConfig } from '../../lib/types';
 import { HOME_STYLES, homeStyle } from '../../home/styles';
 import { lookAt } from '../../home/look';
@@ -73,22 +74,22 @@ export function HouseEditor({ settings }: { settings: HouseSettings }) {
 
 	return (
 		<div className="grid gap-6 lg:grid-cols-[22rem_1fr] items-start">
-			<div className="order-first lg:sticky lg:top-6 h-120 lg:h-160 rounded-box overflow-hidden border border-base-300" aria-hidden="true" inert>
+			<div className="order-first lg:sticky lg:top-6 h-120 lg:h-160 rounded-3xl overflow-hidden" aria-hidden="true" inert>
 				<View {...model} rooms={rooms} roof={roof} outside={off.includes('house') ? [] : model.outside.length || !hasDevices ? model.outside : settings.house.equipment.map((kind) => ({ kind }))} look={{ ...lookAt(new Date()), night: false }} mail={0} onOpen={() => {}} />
 			</div>
 			<div className="flex flex-col gap-6 min-w-0">
 				<section className="flex flex-col gap-2">
-					<h2 className="font-bold text-xl">Les pièces</h2>
-					<p className="text-base-content/70">La première a la plus belle place. Les cinq premières sont aussi dans la barre du bas.</p>
+					<h2 className="text-xl">Les pièces</h2>
+					<p className="text-base-content/70">La première a la plus belle place. La barre du bas suit le même ordre.</p>
 					<ul className="flex flex-col gap-2">
 						{order.map((id, i) => {
 							const room = ROOMS[id];
 							if (!room) return null;
 							const on = room.parts.some((p) => !off.includes(p.feature));
 							return (
-								<li key={id} className="rounded-box bg-base-100 border border-base-300 p-3">
+								<li key={id} className="paper p-3">
 									<div className="flex items-center gap-1">
-										<span className={`flex items-center gap-3 flex-1 min-w-0 ${on ? '' : 'opacity-50'}`}><room.icon size={22} className="shrink-0" /><span className="min-w-0"><b className="block text-lg leading-tight">{room.label}</b><small className="text-base-content/65">{room.place}</small></span></span>
+										<span className={`flex items-center gap-3 flex-1 min-w-0 ${on ? '' : 'opacity-50'}`}><Thing name={room.art} size={36} className="shrink-0" /><span className="min-w-0"><b className="block text-lg leading-tight">{room.label}</b><small className="text-base-content/65">{room.place}</small></span></span>
 										<button className="btn btn-ghost btn-circle" disabled={i === 0} onClick={() => move(id, -1)} aria-label={`Monter ${room.label}`}><ArrowUp size={20} /></button>
 										<button className="btn btn-ghost btn-circle" disabled={i === order.length - 1} onClick={() => move(id, 1)} aria-label={`Descendre ${room.label}`}><ArrowDown size={20} /></button>
 										<input type="checkbox" className="toggle toggle-lg toggle-primary ml-1" checked={on} onChange={(e) => toggle(room.parts.map((p) => p.feature), e.target.checked)} aria-label={`Afficher ${room.label}`} />
@@ -103,7 +104,7 @@ export function HouseEditor({ settings }: { settings: HouseSettings }) {
 							);
 						})}
 						{hasDevices && (
-							<li className="rounded-box bg-base-100 border border-base-300 p-3 flex items-center gap-3">
+							<li className="paper p-3 flex items-center gap-3">
 								<span className={`flex-1 min-w-0 ${off.includes('house') ? 'opacity-50' : ''}`}><b className="block text-lg leading-tight">Maison connectée</b><small className="text-base-content/65">dehors, d’après vos appareils</small></span>
 								<input type="checkbox" className="toggle toggle-lg toggle-primary" checked={!off.includes('house')} onChange={(e) => toggle(['house'], e.target.checked)} aria-label="Afficher la maison connectée" />
 							</li>

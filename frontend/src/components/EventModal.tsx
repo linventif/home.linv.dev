@@ -7,6 +7,7 @@ import { EVENT_CATEGORIES, RECURRENCES, dayTime, fmt, fromLocalInput, toDateInpu
 import { useAction, useMe, useMembers } from '../lib/hooks';
 import type { Occurrence } from '../lib/types';
 import { Avatar, Field, Modal, More } from './ui';
+import { Thing } from './Thing';
 import { DateTimeInput } from './DateTimeInput';
 
 const KEYS = [['events'], ['dashboard'], ['activity']];
@@ -25,7 +26,7 @@ function EventView({ occ, onClose, onEdit }: { occ: Occurrence; onClose: () => v
 		? `${fmt(occ.occurrence_start, 'EEEE d MMMM yyyy')}${isSameDay(new Date(occ.occurrence_start), lastDay) ? '' : ` au ${fmt(lastDay, 'EEEE d MMMM yyyy')}`} · Toute la journée`
 		: `${fmt(occ.occurrence_start, 'EEEE d MMMM yyyy à HH:mm')} — ${fmt(occ.occurrence_end, 'EEEE d MMMM yyyy à HH:mm')}`;
 	return (
-		<Modal open onClose={onClose} title={`${EVENT_CATEGORIES[occ.category]?.emoji ?? ''} ${occ.title}`}>
+		<Modal open onClose={onClose} title={<><Thing name={EVENT_CATEGORIES[occ.category]?.art ?? 'pin'} size={34} /> <span className="min-w-0 break-words">{occ.title}</span></>}>
 			<div className="flex flex-col gap-3">
 				<div className="flex items-center gap-2">
 					<Avatar name={occ.user_name} color={occ.user_color} userId={occ.user_id} />
@@ -41,7 +42,7 @@ function EventView({ occ, onClose, onEdit }: { occ: Occurrence; onClose: () => v
 					</p>
 				)}
 				{occ.description && <p className="text-sm whitespace-pre-wrap text-base-content/80">{occ.description}</p>}
-				{occ.feed_id && <p className="text-xs text-base-content/50">Importé d'un calendrier externe : à modifier dans le calendrier d'origine.</p>}
+				{occ.feed_id && <p className="text-xs text-base-content/65">Importé d'un calendrier externe : à modifier dans le calendrier d'origine.</p>}
 				{onEdit && <button className="btn btn-primary mt-2" onClick={onEdit}><Pencil size={16} /> Modifier{occ.recurrence ? ' la série' : ' cet événement'}</button>}
 			</div>
 		</Modal>
@@ -171,7 +172,7 @@ function EventForm({ occ, defaultDay, onClose }: { occ: Occurrence | null; defau
 							<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
 								{Object.entries(EVENT_CATEGORIES).map(([k, v]) => (
 									<option key={k} value={k}>
-										{v.emoji} {v.label}
+										{v.label}
 									</option>
 								))}
 							</select>

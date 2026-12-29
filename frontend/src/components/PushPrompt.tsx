@@ -2,6 +2,7 @@ import { Bell } from 'lucide-react';
 import { Link } from 'react-router';
 import { useAction, useMe } from '../lib/hooks';
 import { callNative, isNativeApp } from '../lib/native';
+import { Thing } from './Thing';
 import { enablePush } from '../lib/push';
 import { usePushSubscription } from '../lib/usePushSubscription';
 
@@ -21,9 +22,9 @@ export function PushPrompt() {
 	const title = blocked ? 'Notifications bloquées' : needsInstallation ? 'Installe l’appli pour être prévenu' : unavailable ? 'Notifications indisponibles' : 'Active les notifications';
 
 	return (
-		<section className="card bg-base-100 border border-primary/30" aria-label="Notifications">
+		<section className="card paper hot" aria-label="Notifications">
 			<div className="card-body p-4 gap-3">
-				<h2 className="font-semibold flex items-center gap-2"><Bell size={18} className="text-primary shrink-0" /> {title}</h2>
+				<h2 className="text-xl flex items-center gap-2"><Thing name="mailbox" size={36} /> {title}</h2>
 				<p className="text-sm text-base-content/70">
 					{blocked ? `Autorise les notifications pour Maison dans les réglages de ton ${isNativeApp ? 'téléphone' : 'navigateur'}, puis reviens ici.`
 						: needsInstallation ? 'Dans Safari, touche Partager puis « Sur l’écran d’accueil ». Ouvre ensuite Maison depuis son icône pour activer les notifications.'

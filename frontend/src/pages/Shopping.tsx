@@ -1,12 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, ChevronUp, Pencil, Plus, ShoppingBasket, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { del, errorMessage, get, patch, post } from '../lib/api';
 import { SHOPPING_CATEGORIES } from '../lib/format';
 import { useAction } from '../lib/hooks';
 import type { ShoppingItem, ShoppingSuggestion } from '../lib/types';
 import { useToast } from '../components/toast';
-import { Avatar, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { party } from '../components/confetti';
+import { Thing } from '../components/Thing';
+import { Avatar, Empty, ErrorBox, Field, Heading, Loading, Modal, PageHeader } from '../components/ui';
 
 const KEY = ['shopping'];
 const ORDER = Object.keys(SHOPPING_CATEGORIES);
@@ -53,7 +55,7 @@ export default function Shopping() {
 	const [finishing, setFinishing] = useState(false);
 	const clear = useAction((toInventory: boolean) => post<{ cleared: number; stored: number }>('/shopping/clear', { to_inventory: toInventory }), {
 		invalidate: [KEY, ['shopping-suggestions'], ['dashboard'], ['activity'], ['inventory']],
-		success: (r) => (r.stored ? `${r.stored} article(s) rangé(s) dans les placards 📦` : `Panier vidé (${r.cleared}) — bien joué 🛒`),
+		success: (r) => (r.stored ? `${r.stored} article(s) rangé(s) dans les placards` : `Panier vidé, bien joué`),
 		onSuccess: () => setFinishing(false),
 	});
 
@@ -79,7 +81,7 @@ export default function Shopping() {
 				subtitle={items.data && (todo.length === 0 ? 'Rien à acheter' : `${todo.length} article${todo.length > 1 ? 's' : ''} à acheter`)}
 			/>
 
-			<form onSubmit={submit} className="join w-full mb-3 sticky top-(--top) lg:top-4 z-10 shadow-sm">
+			<form onSubmit={submit} className="join w-full mb-3 sticky top-[calc(var(--top)+0.5rem)] lg:top-18 z-10 rounded-2xl shadow-[0_4px_0_var(--edge)]">
 				<input
 					className="input input-lg join-item flex-1"
 					value={entry}
@@ -98,14 +100,14 @@ export default function Shopping() {
 			</form>
 
 			{(suggestions.data?.length ?? 0) > 0 && (
-				<div className="flex gap-1.5 overflow-x-auto pb-2 mb-3 -mx-4 px-4">
+				<div className="strip mb-3">
 					{suggestions.data!.slice(0, 15).map((s) => (
 						<button
 							key={s.name}
-							className="btn btn-xs btn-soft rounded-full whitespace-nowrap"
+							className="btn btn-sm rounded-full whitespace-nowrap pl-2"
 							onClick={() => add.mutate({ name: s.name, quantity: null, category: s.category })}
 						>
-							+ {SHOPPING_CATEGORIES[s.category]?.emoji} {s.name}
+							<Thing name={SHOPPING_CATEGORIES[s.category]?.art ?? 'basket'} size={24} /> {s.name}
 						</button>
 					))}
 				</div>
@@ -114,18 +116,16 @@ export default function Shopping() {
 			{items.isPending && <Loading />}
 			{items.isError && <ErrorBox error={items.error} retry={() => items.refetch()} />}
 			{items.data && todo.length === 0 && cart.length === 0 && (
-				<Empty icon="🧺" title="La liste est vide">
+				<Empty art="basket" title="La liste est vide">
 					<p className="text-sm">Ajoute ce qu'il manque : toute la maison voit la liste en direct.</p>
 				</Empty>
 			)}
 
-			<div className="flex flex-col gap-4">
+			<div className="flex flex-col gap-5 deal">
 				{groups.map((g) => (
 					<section key={g.cat}>
-						<h2 className="text-sm font-semibold text-base-content/60 mb-1.5">
-							{SHOPPING_CATEGORIES[g.cat]?.emoji} {SHOPPING_CATEGORIES[g.cat]?.label}
-						</h2>
-						<ul className="list bg-base-100 rounded-box border border-base-300">
+						<Heading art={SHOPPING_CATEGORIES[g.cat]?.art}>{SHOPPING_CATEGORIES[g.cat]?.label}</Heading>
+						<ul className="paper rows">
 							{g.items.map((it) => (
 								<Row key={it.id} item={it} onToggle={() => toggle(it)} onEdit={() => setEditing(it)} />
 							))}
@@ -135,16 +135,16 @@ export default function Shopping() {
 
 				{cart.length > 0 && (
 					<section>
-						<div className="flex items-center justify-between mb-1.5">
-							<button className="text-sm font-semibold text-base-content/60 flex items-center gap-1" onClick={() => setShowCart((v) => !v)}>
-								<ShoppingBasket size={16} /> Dans le panier ({cart.length}) {showCart ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+						<div className="flex items-center justify-between gap-2 mb-2">
+							<button className="text-lg font-bold flex items-center gap-2" onClick={() => setShowCart((v) => !v)}>
+								<Thing name="basket" size={30} /> Panier ({cart.length}) {showCart ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
 							</button>
-							<button className="btn btn-sm btn-success" onClick={() => setFinishing(true)} disabled={clear.isPending}>
-								<Check size={16} /> Courses terminées
+							<button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)} disabled={clear.isPending}>
+								<Check size={18} /> J’ai fini
 							</button>
 						</div>
 						{showCart && (
-							<ul className="list bg-base-100 rounded-box border border-base-300 opacity-70">
+							<ul className="paper rows opacity-75">
 								{cart.map((it) => (
 									<Row key={it.id} item={it} onToggle={() => toggle(it)} onEdit={() => setEditing(it)} />
 								))}
@@ -155,13 +155,13 @@ export default function Shopping() {
 			</div>
 
 			{editing && <EditModal item={editing} onClose={() => setEditing(null)} />}
-			<Modal open={finishing} onClose={() => setFinishing(false)} title="Courses terminées 🎉">
+			<Modal open={finishing} onClose={() => setFinishing(false)} title={<><Thing name="party" size={34} /> Courses terminées</>}>
 				<p className="text-sm text-base-content/70 mb-4">
 					{cart.length} article{cart.length > 1 ? 's' : ''} dans le panier. On les range dans les placards ?
 				</p>
 				<div className="flex flex-col gap-2">
 					<button className="btn btn-primary" onClick={() => clear.mutate(true)} disabled={clear.isPending}>
-						📦 Ranger dans les placards et vider
+						<Thing name="box" size={26} /> Ranger dans les placards et vider
 					</button>
 					<button className="btn btn-soft" onClick={() => clear.mutate(false)} disabled={clear.isPending}>
 						Juste vider le panier
@@ -173,29 +173,29 @@ export default function Shopping() {
 }
 
 function Row({ item, onToggle, onEdit }: { item: ShoppingItem; onToggle: () => void; onEdit: () => void }) {
+	const toggle = (e: MouseEvent<HTMLElement>) => {
+		if (!item.checked) party(e.currentTarget.querySelector('.checkbox')!, 7);
+		onToggle();
+	};
 	return (
-		<li className="list-row items-center py-2.5 cursor-pointer select-none" onClick={onToggle}>
-			<input type="checkbox" className="checkbox checkbox-primary" checked={item.checked} readOnly tabIndex={-1} aria-label={item.name} />
-			<div className="min-w-0">
-				<div className={`font-medium break-words ${item.checked ? 'line-through' : ''}`}>
-					{item.name}
-					{item.quantity && <span className="badge badge-sm badge-ghost ml-2 align-middle">{item.quantity}</span>}
-				</div>
-				{item.note && <div className="text-xs text-base-content/60">{item.note}</div>}
+		<li className="flex items-center gap-3 pl-3.5 pr-1.5 py-2 cursor-pointer select-none" onClick={toggle}>
+			<input type="checkbox" className="checkbox checkbox-primary checkbox-lg shrink-0" checked={item.checked} readOnly tabIndex={-1} aria-label={item.name} />
+			<div className="flex-1 min-w-0 leading-tight">
+				<span className={`struck text-lg font-bold break-words ${item.checked ? 'on' : ''}`}>{item.name}</span>
+				{item.quantity && <span className="badge badge-ghost ml-2 align-middle">{item.quantity}</span>}
+				{item.note && <div className="text-sm text-base-content/70">{item.note}</div>}
 			</div>
-			<div className="flex items-center gap-1">
-				<Avatar userId={item.added_by} name={item.added_by_name} color={item.added_by_color} size="xs" />
-				<button
-					className="btn btn-ghost btn-xs btn-circle"
-					onClick={(e) => {
-						e.stopPropagation();
-						onEdit();
-					}}
-					aria-label="Modifier"
-				>
-					<Pencil size={14} />
-				</button>
-			</div>
+			<Avatar userId={item.added_by} name={item.added_by_name} color={item.added_by_color} size="xs" />
+			<button
+				className="btn btn-ghost btn-sm btn-circle"
+				onClick={(e) => {
+					e.stopPropagation();
+					onEdit();
+				}}
+				aria-label={`Modifier ${item.name}`}
+			>
+				<Pencil size={18} />
+			</button>
 		</li>
 	);
 }
@@ -241,7 +241,7 @@ function EditModal({ item, onClose }: { item: ShoppingItem; onClose: () => void 
 					<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
 						{Object.entries(SHOPPING_CATEGORIES).map(([k, v]) => (
 							<option key={k} value={k}>
-								{v.emoji} {v.label}
+								{v.label}
 							</option>
 						))}
 					</select>

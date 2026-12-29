@@ -114,17 +114,10 @@ export default function Share() {
 
 	return (
 		<>
-			<PageHeader title="Partage rapide" subtitle="Photos et textes à se passer — effacés après 30 jours, sauf s'ils sont épinglés" />
-			<p className="text-sm text-base-content/60 -mt-2 mb-3">
-				Pour un mot de passe, un code ou un lien à garder, utilise plutôt le{' '}
-				<Link to="/vault" className="link link-primary">
-					Codes
-				</Link>
-				.
-			</p>
+			<PageHeader title="Partage" subtitle="Des photos et des textes à se passer" />
 
 			<form
-				className="card bg-base-100 border border-base-300 mb-4"
+				className="paper mb-3"
 				onSubmit={(e) => {
 					e.preventDefault();
 					if (text.trim()) sendText.mutate();
@@ -149,29 +142,30 @@ export default function Share() {
 								e.target.value = '';
 							}}
 						/>
-						<button type="button" className="btn btn-sm" onClick={() => fileInput.current?.click()} disabled={uploading > 0}>
+						<button type="button" className="btn" onClick={() => fileInput.current?.click()} disabled={uploading > 0}>
 							{uploading > 0 ? <span className="loading loading-spinner loading-sm" /> : <Camera size={16} />} Photo
 						</button>
-						<button type="button" className="btn btn-sm" onClick={pasteFromClipboard}>
+						<button type="button" className="btn" onClick={pasteFromClipboard}>
 							<ClipboardPaste size={16} /> Coller
 						</button>
-						<button className="btn btn-sm btn-primary ml-auto" disabled={!text.trim() || sendText.isPending}>
+						<button className="btn btn-primary ml-auto" disabled={!text.trim() || sendText.isPending}>
 							<Send size={16} /> Partager
 						</button>
 					</div>
-					{uploading > 0 && <p className="text-xs text-base-content/60">Envoi de {uploading} fichier(s)…</p>}
+					{uploading > 0 && <p className="text-xs text-base-content/70">Envoi de {uploading} fichier(s)…</p>}
 				</div>
 			</form>
 
+			<p className="text-sm text-base-content/70 mb-5 text-center">Effacé au bout de 30 jours, sauf si tu l’épingles. Un mot de passe se range plutôt dans les <Link to="/vault" className="link link-primary font-bold">Codes</Link>.</p>
 			{clips.isPending && <Loading />}
 			{clips.isError && <ErrorBox error={clips.error} retry={() => clips.refetch()} />}
-			{clips.data?.length === 0 && <Empty icon="📋" title="Rien de partagé pour l'instant" />}
-			<div className="columns-1 sm:columns-2 gap-3 [&>*]:mb-3">
+			{clips.data?.length === 0 && <Empty art="camera" title="Rien de partagé pour l'instant" />}
+			<div className="columns-2 gap-3 deal [&>*]:mb-5">
 				{clips.data?.map((c) => <ClipCard key={c.id} clip={c} onView={() => setViewing(c)} />)}
 			</div>
 
 			{viewing && (
-				<div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setViewing(null)}>
+				<div data-noswipe="" className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setViewing(null)}>
 					<div className="flex justify-end gap-2 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
 						<a
 							href={`/api/clips/${viewing.id}/file`}
@@ -208,53 +202,39 @@ function ClipCard({ clip: c, onView }: { clip: Clip; onView: () => void }) {
 	const copy = async () => {
 		try {
 			await navigator.clipboard.writeText(c.text ?? '');
-			toast('Copié 📋');
+			toast('Copié');
 		} catch {
 			toast('Copie impossible', 'error');
 		}
 	};
 
 	return (
-		<div className="card bg-base-100 border border-base-300 break-inside-avoid overflow-hidden">
+		<div className={isImage ? 'polaroid' : 'polaroid taped'}>
 			{isImage && (
-				<button onClick={onView} className="block bg-base-200">
+				<button onClick={onView} className="block w-full overflow-hidden rounded-lg bg-base-200">
 					<img src={`/api/clips/${c.id}/file`} alt={c.text ?? c.file_name ?? 'photo'} loading="lazy" className="w-full max-h-96 object-cover" />
 				</button>
 			)}
-			<div className="card-body p-3 gap-2">
+			<div className="flex flex-col gap-2 pt-2">
 				{c.kind === 'file' && !isImage && (
 					<a href={`/api/clips/${c.id}/file`} className="flex items-center gap-2 link link-hover" download={c.file_name ?? undefined}>
-						<FileText size={20} /> {c.file_name} <span className="text-xs text-base-content/50">{fileSize(c.size)}</span>
+						<FileText size={20} /> {c.file_name} <span className="text-xs text-base-content/65">{fileSize(c.size)}</span>
 					</a>
 				)}
 				{c.text && (
-					<p className={`whitespace-pre-wrap break-words ${c.kind === 'text' ? 'font-mono text-sm' : 'text-sm'}`}>
+					<p className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-snug">
 						<Linkified text={c.text} />
 					</p>
 				)}
 				<div className="flex items-center gap-1.5">
 					<Avatar userId={c.created_by} name={c.created_by_name} color={c.created_by_color} size="xs" />
-					<span className="text-xs text-base-content/60 flex-1 min-w-0 truncate">
-						{c.created_by_name} · {ago(c.created_at)}
-					</span>
-					{c.kind === 'text' && (
-						<button className="btn btn-xs btn-primary btn-soft" onClick={copy}>
-							<Copy size={13} /> Copier
-						</button>
-					)}
-					{isImage && (
-						<a href={`/api/clips/${c.id}/file`} download={c.file_name ?? undefined} className="btn btn-xs btn-ghost btn-circle" aria-label="Télécharger">
-							<Download size={14} />
-						</a>
-					)}
-					<button className="btn btn-xs btn-ghost btn-circle" onClick={() => pin.mutate()} aria-label={c.pinned ? 'Désépingler' : 'Épingler'}>
-						{c.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-					</button>
-					{canDelete && (
-						<button className="btn btn-xs btn-ghost btn-circle text-error" onClick={() => ask('Supprimer ?', () => remove.mutate())} aria-label="Supprimer">
-							<Trash2 size={14} />
-						</button>
-					)}
+					<span className="text-sm text-base-content/70 flex-1 min-w-0 leading-tight">{c.created_by_name}, {ago(c.created_at)}</span>
+				</div>
+				<div className="flex items-center -mx-1.5 -mb-1">
+					{c.kind === 'text' && <button className="btn btn-sm btn-ghost btn-circle" onClick={copy} aria-label="Copier"><Copy size={19} /></button>}
+					{isImage && <a href={`/api/clips/${c.id}/file`} download={c.file_name ?? undefined} className="btn btn-sm btn-ghost btn-circle" aria-label="Télécharger"><Download size={19} /></a>}
+					<button className="btn btn-sm btn-ghost btn-circle" onClick={() => pin.mutate()} aria-label={c.pinned ? 'Désépingler' : 'Épingler'}>{c.pinned ? <PinOff size={19} /> : <Pin size={19} />}</button>
+					{canDelete && <button className="btn btn-sm btn-ghost btn-circle text-error ml-auto" onClick={() => ask('Supprimer ?', () => remove.mutate())} aria-label="Supprimer"><Trash2 size={19} /></button>}
 				</div>
 			</div>
 		</div>

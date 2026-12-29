@@ -15,6 +15,11 @@
 	display: block;
 	font-family: inherit;
 }
+/* The house stands in front of its landscape. */
+.house-in > svg ~ svg {
+	position: absolute;
+	inset: 0;
+}
 .house-top {
 	position: absolute;
 	inset: 0 0 auto;
@@ -70,6 +75,23 @@
 	box-shadow: 0 3px 0 #33241c2e;
 	font-size: 15px;
 	transition: transform 0.12s;
+	animation: tag-in 0.42s cubic-bezier(0.3, 1.6, 0.6, 1) backwards;
+	animation-delay: calc(var(--n, 0) * 60ms + 120ms);
+}
+@keyframes tag-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.7);
+	}
+}
+/* What waits for you calls you now and then. */
+.house-tag.hot {
+	animation: tag-in 0.42s cubic-bezier(0.3, 1.6, 0.6, 1) backwards, tag-call 5s 3s infinite;
+}
+@keyframes tag-call {
+	0%, 90%, 100% { transform: none; }
+	92%, 96% { transform: rotate(-2.5deg) scale(1.03); }
+	94%, 98% { transform: rotate(2.5deg) scale(1.03); }
 }
 .house-tag b,
 .house-tag small {
@@ -107,6 +129,12 @@
 	font-weight: 700;
 	line-height: 25px;
 	text-align: center;
+	animation: badge-hop 2.6s ease-in-out infinite;
+}
+@keyframes badge-hop {
+	0%, 62%, 100% { transform: none; }
+	72% { transform: translateY(-6px); }
+	82% { transform: translateY(0) scale(1.08, 0.92); }
 }
 .house .sr {
 	position: absolute;
@@ -116,7 +144,10 @@
 	clip-path: inset(50%);
 }
 @media (prefers-reduced-motion: reduce) {
-	.house-tag {
+	.house-tag,
+	.house-tag.hot,
+	.house-badge {
 		transition: none;
+		animation: none;
 	}
 }
