@@ -20,7 +20,10 @@ Une seule appli pour tous ceux qui vivent sous le même toit, sur un serveur qui
 ## Poussez la porte
 
 L'accueil, c'est la maison en coupe. Chaque pièce est une partie de l'appli et dit ce qui s'y passe. On touche une
-pièce pour y entrer. Ce qui attend une réponse de votre part est dans la boîte aux lettres.
+pièce pour y entrer, et on glisse le doigt pour passer dans celle d'à côté. Ce qui attend une réponse de votre part est
+dans la boîte aux lettres.
+
+<p align="center"><img src="docs/images/tour.gif" width="300" alt="Un doigt touche le garage de la maison dessinée, où une voiture bleue est en charge, glisse vers le salon, coche une tâche sous une pluie de confettis, puis revient à la maison sous la neige"></p>
 
 Dehors, les arbres suivent les saisons et la nuit tombe le soir.
 
@@ -60,7 +63,7 @@ Dehors, les arbres suivent les saisons et la nuit tombe le soir.
     <td width="50%" valign="top">
       <img src="docs/images/room-cars.webp" width="100%" alt="Le garage, avec une citadine rouge et une électrique bleue"><br>
       <b>Voitures</b><br>
-      Qui a pris laquelle, et quand elle revient. Deux personnes la veulent en même temps ? Le motif du trajet
+      Qui a pris laquelle, quand elle revient, et si elle est en charge. Deux personnes la veulent en même temps ? Le motif du trajet
       départage.
     </td>
     <td width="50%" valign="top">

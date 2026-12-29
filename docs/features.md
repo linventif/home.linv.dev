@@ -5,7 +5,8 @@ ailleurs). L'accueil est la maison en coupe : chaque pièce est une partie de l'
 
 - **Une maison à votre image** : l'admin choisit les pièces, leur ordre (aussi celui de la barre du bas), le toit
   et l'icône de l'appli pour tout le monde. Pas de voiture, pas de garage ; un portail, un potager ou une piscine
-  connectés apparaissent dehors. Le décor suit la saison et l'heure.
+  connectés apparaissent dehors. Le décor suit la saison et l'heure. On passe d'une pièce à l'autre en glissant le
+  doigt ou avec la barre du bas, et le geste retour ramène à la maison.
 - **Salon** : la conversation de la maison, avec les nouvelles (courses faites, voiture prise…).
 - **Boîte aux lettres** : au même endroit, tout ce qui attend une réponse de ta part.
 - **Personnages et icônes** : chacun choisit sa tête (ou sa photo), ses couleurs et l'icône de l'appli, qui suit
@@ -14,7 +15,9 @@ ailleurs). L'accueil est la maison en coupe : chaque pièce est une partie de l'
 - **Voitures** : qui a pris quelle voiture, retour prévu, réservations avec détection des conflits,
   kilométrage, motorisation électrique ou thermique et photo de chaque voiture. Au retour :
   « À charger », « En charge » ou pourcentage de batterie pour une électrique ; plein fait ou niveau
-  de carburant restant pour une thermique. Motif obligatoire à la prise et à la réservation, priorité
+  de carburant restant pour une thermique. Une voiture électrique garée se branche et se débranche d'un bouton :
+  la prise et le câble se voient dans le garage, et la charge s'arrête quand la voiture part. Une réservation se
+  modifie (dates, motif), ainsi que l'heure de retour d'un trajet en cours, avec les mêmes règles de conflit. Motif obligatoire à la prise et à la réservation, priorité
   par motif réglable par l'admin, case « Transports en commun impossibles » et résolution automatique
   des conflits. Les personnes dont la réservation est remplacée sont averties dans l'appli et par push
   si activé. Le dernier état et l'historique restent consultables.

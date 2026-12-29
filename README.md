@@ -20,7 +20,10 @@ One app for everyone under the same roof, on a server that belongs to you.
 ## Open the door
 
 The home screen is the house, cut open. Each room is a part of the app and tells you what is going on in it. Touch a
-room to go in. Whatever is waiting for an answer from you is in the mailbox.
+room to go in, and slide a finger sideways to walk to the next one. Whatever is waiting for an answer from you is in the
+mailbox.
+
+<p align="center"><img src="docs/images/tour.gif" width="300" alt="A finger touches the garage of the drawn house, where a blue car is charging, slides to the living room, ticks a chore under a burst of confetti, and goes back to the snowy house"></p>
 
 Outside, the trees follow the seasons and night falls in the evening.
 
@@ -59,7 +62,7 @@ Outside, the trees follow the seasons and night falls in the evening.
     <td width="50%" valign="top">
       <img src="docs/images/room-cars.webp" width="100%" alt="The garage, with a red city car and a blue electric car"><br>
       <b>Cars</b><br>
-      Who took which one, and when it comes back. Two people want it at the same time? The reason for the trip decides.
+      Who took which one, when it comes back, and whether it is charging. Two people want it at the same time? The reason for the trip decides.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/room-notes.webp" width="100%" alt="The attic, with a chest and boxes"><br>
