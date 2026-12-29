@@ -11,7 +11,7 @@ d'API).
 | Photos         | `POST/DELETE /account/avatar`, `GET /users/{id}/avatar`, `GET/POST/DELETE /cars/{id}/photo` (multipart JPEG `file`, 5 Mo max) |
 | Notifications  | `GET /push/key`, `POST /push/subscribe`, `/push/unsubscribe`, `/push/test`, `GET/PUT /push/prefs` |
 | Accueil        | `GET /dashboard`, `GET /activity`, `GET /users`                                                                     |
-| Voitures       | `GET/POST /cars`, `POST /cars/{id}/take`, `POST /cars/{id}/reserve`, `POST /trips/{id}/start`, `/return`, `/cancel`, `GET /trips?from&to` |
+| Voitures       | `GET/POST /cars`, `POST /cars/{id}/take`, `POST /cars/{id}/reserve`, `POST /cars/{id}/charge`, `PATCH /trips/{id}`, `POST /trips/{id}/start`, `/return`, `/cancel`, `GET /trips?from&to` |
 | Agenda         | `GET /events?from&to[&user_id]`, `POST/PATCH/DELETE /events`, `/calendar/feeds`, `GET /calendar/ics/{token}.ics`    |
 | Notes          | `GET/POST /notes`, `PATCH/DELETE /notes/{id}`                                                                       |
 | Tâches         | `GET/POST /chores`, `GET/PATCH/DELETE /chores/{id}`, `POST /chores/{id}/complete`, `/undo`, `GET /chores/{id}/history` |

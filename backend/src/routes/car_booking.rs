@@ -123,6 +123,8 @@ enum Request {
     Reserve(ReserveInput),
     Take(TakeInput),
     Start(String),
+    /// New times and details of a booking, or of a trip in progress.
+    Edit(String, ReserveInput),
 }
 
 #[derive(Debug)]
@@ -176,6 +178,15 @@ pub(super) async fn start_trip(State(s): State<AppState>, u: CurrentUser, Path(i
     Ok(Json(trip))
 }
 
+pub(super) async fn edit_trip(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>, Query(q): Query<Replace>, Json(b): Json<ReserveInput>) -> AppResult<Json<Trip>> {
+    let (id, notices) = book(&s.db, &u, "", Request::Edit(id, b), q.replace, s.config.timezone).await?;
+    dispatch(&s, notices);
+    let trip = fetch_trip(&s, &id).await?;
+    let when = trip.start_at.with_timezone(&s.config.timezone).format("%d/%m à %Hh%M");
+    log_activity(&s.db, Some(&u.id), "car", &format!("a modifié une réservation de la {}, le {when}", trip.car_name), Some(&id)).await;
+    Ok(Json(trip))
+}
+
 fn rank(priority: &str) -> u8 { match priority { "high" => 2, "normal" => 1, _ => 0 } }
 fn priority_label(priority: &str) -> &'static str { match priority { "high" => "haute", "normal" => "normale", _ => "basse" } }
 
@@ -221,6 +232,7 @@ async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, replace:
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let at = now();
     let mut reuse: Option<Trip> = None;
+    let mut editing = false;
     let (car_id, start, end, declared_end, details, km_start, ongoing) = match request {
         Request::Reserve(b) => {
             crate::ensure!(b.end_at > b.start_at, "La fin doit être après le début");
@@ -251,6 +263,20 @@ async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, replace:
             reuse = Some(trip);
             (car_id, at, end, declared_end, details, km, true)
         }
+        Request::Edit(id, b) => {
+            let trip: Trip = sqlx::query_as(concat!(trip_select!(), " WHERE t.id = ?"))
+                .bind(&id).fetch_optional(&mut *tx).await?.ok_or_else(|| AppError::not_found("Trajet introuvable"))?;
+            can_edit(u, &trip)?;
+            let ongoing = trip.status == "ongoing";
+            crate::ensure!(ongoing || trip.status == "planned", "Ce trajet est terminé, il ne se modifie plus");
+            crate::ensure!(b.end_at > b.start_at, "La fin doit être après le début");
+            crate::ensure!(b.end_at > at, "L'heure de retour doit être dans le futur");
+            crate::ensure!(!ongoing || b.start_at <= at, "La voiture est déjà partie : le départ ne peut pas être dans le futur");
+            let (car_id, km) = (trip.car_id.clone(), trip.km_start);
+            editing = true;
+            reuse = Some(trip);
+            (car_id, b.start_at, b.end_at, Some(b.end_at), b.details, km, ongoing)
+        }
     };
     crate::util::check_dates([&start, &end])?;
     crate::ensure!(end - start <= Duration::days(60), "Trajet trop long (60 jours max)");
@@ -259,23 +285,32 @@ async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, replace:
     crate::ensure!(!car.archived, "Cette voiture est archivée");
     let reason = details.resolve(&mut tx).await?;
     let id = reuse.as_ref().map(|trip| trip.id.clone()).unwrap_or_else(new_id);
-    let created_at = reuse.as_ref().map(|trip| trip.created_at).unwrap_or(at);
+    let (owner_id, owner_name) = reuse.as_ref().map_or((&u.id, &u.name), |trip| (&trip.user_id, &trip.user_name));
+    // Moving to other times is a new request: it never beats somebody who was already there.
+    let created_at = reuse.as_ref().filter(|_| !editing).map(|trip| trip.created_at).unwrap_or(at);
     let found = conflicts(&mut tx, &car_id, start, end, &id, at).await?;
     // Vérifier TOUS les conflits avant de modifier le moindre trajet ou notification.
     for existing in &found {
+        if editing && existing.user_id == *owner_id {
+            return Err(AppError::conflict("Une autre de tes réservations tombe au même moment. Modifie-la ou annule-la avant de continuer."));
+        }
         if existing.status == "ongoing" || !wins(&reason, created_at, existing) {
             return Err(blocked(&reason, existing));
         }
-        if existing.user_id == u.id && !(start <= existing.start_at && existing.end_at.is_some_and(|end_at| end_at <= end)) {
+        if existing.user_id == *owner_id && !(start <= existing.start_at && existing.end_at.is_some_and(|end_at| end_at <= end)) {
             return Err(AppError::conflict("Tu as déjà une réservation qui chevauche ce trajet. Consulte-la ou annule-la avant de continuer."));
         }
     }
-    let others: Vec<&Trip> = found.iter().filter(|existing| existing.user_id != u.id).collect();
+    let others: Vec<&Trip> = found.iter().filter(|existing| existing.user_id != *owner_id).collect();
     if !replace && !others.is_empty() {
         return Err(must_confirm(&car.name, &others, tz));
     }
     let status = if ongoing { "ongoing" } else { "planned" };
-    if reuse.is_some() {
+    if editing {
+        sqlx::query("UPDATE car_trips SET start_at = ?, end_at = ?, reason_id = ?, reason = ?, priority = ?, public_transport_impossible = ?, destination = ?, note = ? WHERE id = ?")
+            .bind(start).bind(end).bind(&reason.id).bind(&reason.label).bind(&reason.priority).bind(reason.transport)
+            .bind(opt(details.destination)).bind(opt(details.note)).bind(&id).execute(&mut *tx).await?;
+    } else if reuse.is_some() {
         sqlx::query("UPDATE car_trips SET status = ?, start_at = ?, end_at = ?, km_start = ?, reason_id = ?, reason = ?, priority = ?, public_transport_impossible = ?, destination = COALESCE(?, destination), note = COALESCE(?, note) WHERE id = ?")
             .bind(status).bind(start).bind(declared_end).bind(km_start.or(car.mileage)).bind(&reason.id).bind(&reason.label).bind(&reason.priority)
             .bind(reason.transport).bind(opt(details.destination)).bind(opt(details.note)).bind(&id).execute(&mut *tx).await?;
@@ -285,14 +320,25 @@ async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, replace:
             .bind(if ongoing { km_start.or(car.mileage) } else { None }).bind(&reason.id).bind(&reason.label).bind(&reason.priority)
             .bind(reason.transport).bind(at).execute(&mut *tx).await?;
     }
+    if ongoing && !editing {
+        // Unplugged to leave.
+        set_charge(&mut tx, &car_id, None).await?;
+    }
     let mut notices = Vec::new();
+    if editing && *owner_id != u.id {
+        let local = |date: DateTime<Utc>| date.with_timezone(&tz).format("%d/%m à %Hh%M").to_string();
+        let body = format!("{} a modifié ta réservation de la {} : du {} au {}.", u.name, car.name, local(start), local(end));
+        let notice = Notice { user_id: owner_id.clone(), trip_id: id.clone(), title: "🚗 Réservation modifiée".into(), body };
+        notice.save(&mut tx).await?;
+        notices.push(notice);
+    }
     for existing in found {
         let body = format!("Ta réservation de la {} le {} est remplacée par {} pour {} (priorité {}{}). {}",
-            car.name, existing.start_at.with_timezone(&tz).format("%d/%m à %Hh%M"), u.name, reason.label,
+            car.name, existing.start_at.with_timezone(&tz).format("%d/%m à %Hh%M"), owner_name, reason.label,
             priority_label(&reason.priority), if reason.transport { ", transports en commun impossibles" } else { "" }, decision(&reason, &existing));
         sqlx::query("UPDATE car_trips SET status = 'cancelled', cancellation_reason = ?, superseded_by = ? WHERE id = ?")
             .bind(&body).bind(&id).bind(&existing.id).execute(&mut *tx).await?;
-        if existing.user_id != u.id {
+        if existing.user_id != *owner_id {
             let notice = Notice { user_id: existing.user_id, trip_id: existing.id, title: format!("🚗 Réservation de la {} remplacée", car.name), body };
             notice.save(&mut tx).await?;
             notices.push(notice);
@@ -384,6 +430,59 @@ mod tests {
         let (planned,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM car_trips WHERE status = 'planned'").fetch_one(db).await.unwrap();
         let (notices,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM car_notifications").fetch_one(db).await.unwrap();
         (planned, notices)
+    }
+
+    #[tokio::test]
+    async fn a_booking_can_change_its_times_without_taking_someones_place() {
+        let db = database().await;
+        let tz = chrono_tz::Europe::Paris;
+        let (alice, bob) = (actor("alice"), actor("bob"));
+        let start = now() + Duration::days(1);
+        let hour = |n: i64| start + Duration::hours(n);
+        let edit = |id: &str, from: i64, to: i64, reason: &str| Request::Edit(id.into(), ReserveInput { start_at: hour(from), end_at: hour(to), details: details(reason, false) });
+        let (mine, _) = book(&db, &alice, "byd", reserve(hour(0), hour(2), "sport", false), false, tz).await.unwrap();
+        let (other, _) = book(&db, &bob, "byd", reserve(hour(4), hour(6), "sport", false), false, tz).await.unwrap();
+
+        let (id, notices) = book(&db, &alice, "", edit(&mine, 1, 4, "sport"), false, tz).await.unwrap();
+        let moved = row(&db, &mine).await;
+        assert_eq!((id, notices.len(), moved.status.as_str()), (mine.clone(), 0, "planned"));
+        assert_eq!((moved.start_at, moved.end_at, moved.km_start), (hour(1), Some(hour(4)), None));
+
+        // Alice booked first, but Bob was at that time first.
+        assert_eq!(book(&db, &alice, "", edit(&mine, 3, 5, "sport"), true, tz).await.unwrap_err().code, None);
+        // A stronger reason still asks before cancelling somebody.
+        assert_eq!(book(&db, &alice, "", edit(&mine, 3, 5, "work"), false, tz).await.unwrap_err().code, Some("confirm_replace"));
+        assert_eq!(row(&db, &mine).await.start_at, hour(1));
+        // Nobody edits somebody else's, and one's own bookings never overlap.
+        assert!(book(&db, &bob, "", edit(&mine, 1, 2, "sport"), true, tz).await.is_err());
+        let (second, _) = book(&db, &alice, "byd", reserve(hour(8), hour(9), "sport", false), false, tz).await.unwrap();
+        assert!(book(&db, &alice, "", edit(&second, 2, 9, "work"), true, tz).await.is_err());
+        assert_eq!(row(&db, &other).await.status, "planned");
+
+        // An admin can, and the person is told.
+        let mut admin = actor("charlie");
+        admin.role = "admin".into();
+        let (_, notices) = book(&db, &admin, "", edit(&mine, 0, 1, "sport"), false, tz).await.unwrap();
+        assert_eq!((notices.len(), notices[0].user_id.as_str()), (1, "alice"));
+    }
+
+    #[tokio::test]
+    async fn a_trip_in_progress_only_changes_its_return() {
+        let db = database().await;
+        let tz = chrono_tz::Europe::Paris;
+        let alice = actor("alice");
+        let take = Request::Take(TakeInput { until: Some(now() + Duration::hours(1)), km_start: None, details: details("work", false) });
+        let (id, _) = book(&db, &alice, "byd", take, false, tz).await.unwrap();
+        let before = row(&db, &id).await;
+        let edit = |start: DateTime<Utc>, end: DateTime<Utc>| Request::Edit(id.clone(), ReserveInput { start_at: start, end_at: end, details: details("work", false) });
+        assert!(book(&db, &alice, "", edit(now() + Duration::hours(1), now() + Duration::hours(2)), false, tz).await.is_err());
+        assert!(book(&db, &alice, "", edit(before.start_at, now() - Duration::minutes(1)), false, tz).await.is_err());
+        let late = now() + Duration::hours(5);
+        book(&db, &alice, "", edit(before.start_at, late), false, tz).await.unwrap();
+        let after = row(&db, &id).await;
+        assert_eq!((after.status.as_str(), after.start_at, after.end_at, after.km_start), ("ongoing", before.start_at, Some(late), before.km_start));
+        sqlx::query("UPDATE car_trips SET status = 'done', returned_at = ?").bind(now()).execute(&db).await.unwrap();
+        assert!(book(&db, &alice, "", edit(before.start_at, late), false, tz).await.is_err());
     }
 
     #[tokio::test]
@@ -589,7 +688,9 @@ mod tests {
         seed(&db).await;
         sqlx::query("INSERT INTO car_trips (id, car_id, user_id, status, start_at, end_at, destination, created_at) VALUES ('legacy', 'byd', 'alice', 'planned', ?1, ?2, 'Ancienne destination', ?1)")
             .bind(now() + Duration::days(1)).bind(now() + Duration::days(1) + Duration::hours(1)).execute(&db).await.unwrap();
-        sqlx::raw_sql(include_str!("../../migrations/0011_car_priorities.sql")).execute(&db).await.unwrap();
+        for migration in sqlx::migrate!("./migrations").iter().filter(|migration| migration.version >= 11) {
+            sqlx::raw_sql(migration.sql.clone()).execute(&db).await.unwrap();
+        }
         let old = row(&db, "legacy").await;
         assert!(old.reason.is_none());
         assert!(old.reason_id.is_none());
@@ -597,8 +698,13 @@ mod tests {
         assert!(!old.public_transport_impossible);
         assert_eq!(old.destination.as_deref(), Some("Ancienne destination"));
         assert!(book(&db, &actor("alice"), "", Request::Start("legacy".into()), true, chrono_tz::Europe::Paris).await.is_err());
+        sqlx::query("UPDATE cars SET charge = 'charging', charge_at = ?").bind(now()).execute(&db).await.unwrap();
         let (id, _) = book(&db, &actor("alice"), "byd", Request::Take(TakeInput { until: Some(old.end_at.unwrap()), km_start: None, details: details("work", false) }), true, chrono_tz::Europe::Paris).await.unwrap();
         assert_eq!(id, "legacy");
         assert_eq!(row(&db, &id).await.reason.as_deref(), Some("Travail"));
+        let plugs: Vec<(String, Option<String>)> = sqlx::query_as("SELECT id, charge FROM cars").fetch_all(&db).await.unwrap();
+        for (car, charge) in plugs {
+            assert_eq!(charge.is_none(), car == "byd", "only the car that leaves is unplugged");
+        }
     }
 }

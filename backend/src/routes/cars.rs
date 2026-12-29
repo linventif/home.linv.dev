@@ -26,8 +26,9 @@ pub fn router() -> Router<AppState> {
         .route("/cars/{id}/trips", get(car_trips))
         .route("/cars/{id}/take", post(booking::take_car))
         .route("/cars/{id}/reserve", post(booking::reserve_car))
+        .route("/cars/{id}/charge", post(charge_car))
         .route("/trips", get(list_trips))
-        .route("/trips/{id}", get(get_trip))
+        .route("/trips/{id}", get(get_trip).patch(booking::edit_trip))
         .route("/trips/{id}/start", post(booking::start_trip))
         .route("/trips/{id}/return", post(return_trip))
         .route("/trips/{id}/cancel", post(booking::cancel_trip))
@@ -54,6 +55,11 @@ pub struct Car {
     /// Drawing of the car, `None` to let the app pick one.
     #[sqlx(default)]
     pub shape: Option<String>,
+    /// `charging` or `charged`, only while an electric car is parked.
+    #[sqlx(default)]
+    pub charge: Option<String>,
+    #[sqlx(default)]
+    pub charge_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, FromRow, Clone)]
@@ -356,6 +362,7 @@ async fn record_return(db: &crate::state::Db, t: &Trip, is_electric: bool, b: Re
         crate::ensure!(end >= start, "Le kilométrage de retour est inférieur à celui du départ");
     }
     let energy = b.energy_note(is_electric)?;
+    let charging = b.charge_status.as_deref() == Some("charging");
     let fuel_low = b.fuel_full == Some(false) && b.fuel_percent.is_some_and(|percent| percent <= 25);
     let mut tx = db.begin().await?;
     sqlx::query(
@@ -378,8 +385,46 @@ async fn record_return(db: &crate::state::Db, t: &Trip, is_electric: bool, b: Re
     if let Some(km) = b.km_end {
         sqlx::query("UPDATE cars SET mileage = ? WHERE id = ?").bind(km).bind(&t.car_id).execute(&mut *tx).await?;
     }
+    set_charge(&mut tx, &t.car_id, charging.then_some("charging")).await?;
     tx.commit().await?;
     Ok(energy)
+}
+
+async fn set_charge(conn: &mut sqlx::SqliteConnection, car_id: &str, charge: Option<&str>) -> AppResult<()> {
+    sqlx::query("UPDATE cars SET charge = ?, charge_at = ? WHERE id = ?")
+        .bind(charge)
+        .bind(charge.map(|_| now()))
+        .bind(car_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct ChargeInput {
+    charging: bool,
+}
+
+/// Plugged in, or unplugged because it is full: anyone near the car can say it.
+async fn charge(db: &crate::state::Db, car: &Car, charging: bool) -> AppResult<()> {
+    crate::ensure!(car.is_electric, "Cette voiture n'est pas électrique");
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    let out: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM car_trips WHERE car_id = ? AND status = 'ongoing')")
+        .bind(&car.id)
+        .fetch_one(&mut *tx)
+        .await?;
+    crate::ensure!(!out, "Cette voiture est sortie");
+    set_charge(&mut tx, &car.id, Some(if charging { "charging" } else { "charged" })).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn charge_car(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>, Json(b): Json<ChargeInput>) -> AppResult<StatusCode> {
+    let car = fetch_car(&s, &id).await?;
+    charge(&s.db, &car, b.charging).await?;
+    let what = if b.charging { "a branché" } else { "a débranché" };
+    log_activity(&s.db, Some(&u.id), "car", &format!("{what} la {}", car.name), None).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn return_trip(
@@ -547,6 +592,29 @@ mod tests {
             assert_eq!(car.mileage, Some(150));
             assert!(record_return(&db, &returned, is_electric, return_input(value)).await.is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn the_plug_follows_the_car() {
+        let db = empty_db().await;
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        insert_user(&db).await;
+        for (id, electric) in [("zoe", true), ("clio", false)] {
+            sqlx::query("INSERT INTO cars (id, name, is_electric, created_at) VALUES (?1, ?1, ?2, ?3)").bind(id).bind(electric).bind(now()).execute(&db).await.unwrap();
+        }
+        sqlx::query("INSERT INTO car_trips (id, car_id, user_id, status, start_at, created_at) VALUES ('trip', 'zoe', 'driver', 'ongoing', ?1, ?1)")
+            .bind(now()).execute(&db).await.unwrap();
+        async fn car(db: &crate::state::Db, id: &str) -> Car {
+            sqlx::query_as("SELECT * FROM cars WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+        }
+        assert!(charge(&db, &car(&db, "clio").await, true).await.is_err(), "no plug on a petrol car");
+        assert!(charge(&db, &car(&db, "zoe").await, true).await.is_err(), "it is on the road");
+        record_return(&db, &test_trip(&db, "trip").await, true, return_input(json!({ "charge_status": "charging" }))).await.unwrap();
+        let zoe = car(&db, "zoe").await;
+        assert_eq!(zoe.charge.as_deref(), Some("charging"));
+        assert!(zoe.charge_at.is_some());
+        charge(&db, &zoe, false).await.unwrap();
+        assert_eq!(car(&db, "zoe").await.charge.as_deref(), Some("charged"));
     }
 
     #[tokio::test]
