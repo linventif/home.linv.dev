@@ -12,7 +12,7 @@ use sqlx::FromRow;
 use crate::{
     auth::CurrentUser,
     error::AppResult,
-    routes::{calendar, cars, inventory, issues, notes, shopping},
+    routes::{calendar, cars, chat, inventory, issues, notes, shopping},
     state::AppState,
 };
 
@@ -35,12 +35,12 @@ pub struct ActivityEntry {
     pub created_at: DateTime<Utc>,
 }
 
-/// `include_auth` : inclure les connexions (réservé à l'admin).
+/// `include_auth`: with sign-ins, codes and settings, for admins only. The rest is what the living room shows.
 pub async fn fetch_activity(s: &AppState, limit: i64, include_auth: bool) -> AppResult<Vec<ActivityEntry>> {
     Ok(sqlx::query_as(
         "SELECT a.id, a.user_id, u.name AS user_name, u.color AS user_color, a.kind, a.summary, a.entity_id, a.created_at
          FROM activity a LEFT JOIN users u ON u.id = a.user_id
-         WHERE (?1 OR a.kind NOT IN ('auth', 'vault')) ORDER BY a.id DESC LIMIT ?2",
+         WHERE (?1 OR a.kind NOT IN ('auth', 'vault', 'admin')) ORDER BY a.id DESC LIMIT ?2",
     )
     .bind(include_auth)
     .bind(limit.clamp(1, 500))
@@ -58,7 +58,7 @@ async fn visible_activity(s: &AppState, u: &CurrentUser, limit: i64) -> AppResul
     if u.group == "family" {
         return fetch_activity(s, limit, false).await;
     }
-    let allowed = crate::perms::extended_features(s).await?;
+    let allowed = crate::perms::features_for(s, "extended").await?;
     Ok(fetch_activity(s, 500, false)
         .await?
         .into_iter()
@@ -81,11 +81,12 @@ pub struct Member {
     pub member_group: String,
     pub relation: Option<String>,
     pub avatar_at: Option<DateTime<Utc>>,
+    pub face: Option<String>,
 }
 
 async fn users(State(s): State<AppState>, _u: CurrentUser) -> AppResult<Json<Vec<Member>>> {
     Ok(Json(
-        sqlx::query_as("SELECT id, name, color, role, member_group, relation, avatar_at FROM users WHERE disabled = 0 ORDER BY member_group DESC, name")
+        sqlx::query_as("SELECT id, name, color, role, member_group, relation, avatar_at, face FROM users WHERE disabled = 0 ORDER BY member_group DESC, name")
             .fetch_all(&s.db)
             .await?,
     ))
@@ -104,6 +105,7 @@ struct Dashboard {
     expiring: Vec<inventory::InvItem>,
     low_stock: Vec<inventory::InvItem>,
     activity: Vec<ActivityEntry>,
+    chat: Option<chat::Summary>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +115,7 @@ struct DashboardQuery {
 }
 
 async fn dashboard(State(s): State<AppState>, u: CurrentUser, Query(q): Query<DashboardQuery>) -> AppResult<Json<Dashboard>> {
+    crate::util::check_dates(&q.day_start)?;
     let day_start = q.day_start.unwrap_or_else(|| {
         let local = Utc::now().with_timezone(&s.config.timezone).date_naive().and_hms_opt(0, 0, 0).unwrap();
         local.and_local_timezone(s.config.timezone).earliest().map(|d| d.with_timezone(&Utc)).unwrap_or_else(Utc::now)
@@ -142,5 +145,7 @@ async fn dashboard(State(s): State<AppState>, u: CurrentUser, Query(q): Query<Da
     let today = day_start.with_timezone(&s.config.timezone).date_naive();
     let (expiring, low_stock) = if can("inventory") { inventory::alerts(&s, today).await? } else { (vec![], vec![]) };
 
-    Ok(Json(Dashboard { cars: car_list, events, open_issues, pinned_notes, shopping, expiring, low_stock, activity }))
+    let chat = if can("chat") { Some(chat::summary(&s.db, &u.id).await?) } else { None };
+
+    Ok(Json(Dashboard { cars: car_list, events, open_issues, pinned_notes, shopping, expiring, low_stock, activity, chat }))
 }

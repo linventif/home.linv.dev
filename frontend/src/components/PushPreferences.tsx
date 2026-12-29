@@ -5,7 +5,7 @@ import { useAction, useMe } from '../lib/hooks';
 import { callNative, isNativeApp } from '../lib/native';
 import { enablePush, turnOffPush } from '../lib/push';
 import { usePushSubscription } from '../lib/usePushSubscription';
-import { ErrorBox, Loading } from './ui';
+import { ErrorBox, Loading, More } from './ui';
 
 interface Preferences {
 	events: { event: string; label: string; enabled: boolean }[];
@@ -30,13 +30,7 @@ export function PushPreferences() {
 	return (
 		<section className="card bg-base-100 border border-base-300">
 			<div className="card-body p-4 gap-3">
-				<h2 className="font-semibold flex items-center gap-2"><Bell size={18} /> Notifications</h2>
-				<p className="text-sm text-base-content/70">
-					Reçois les nouvelles de la maison même quand l’appli est fermée. L’activation se fait sur chaque appareil ; tes choix ci-dessous s’appliquent à tous.
-				</p>
-				<p className="text-xs text-base-content/60">
-					Le son dépend des réglages de notification du téléphone. Sur Android, choisis Alertes si les notifications arrivent silencieusement.
-				</p>
+				<h2 className="font-bold text-xl flex items-center gap-2"><Bell size={18} /> Notifications</h2>
 				{isNativeApp && (
 					<button className="btn btn-sm self-start" onClick={() => void callNative('push.settings')}>
 						<Settings size={16} /> Son et réglages du téléphone
@@ -65,16 +59,15 @@ export function PushPreferences() {
 					</>
 				)}
 				{prefs.isPending ? <Loading /> : prefs.isError ? <ErrorBox error={prefs.error} retry={() => prefs.refetch()} /> : (
-					<>
-						<p className="text-xs text-base-content/60">{prefs.data.devices} appareil{prefs.data.devices > 1 ? 's' : ''} abonné{prefs.data.devices > 1 ? 's' : ''} à ton compte.</p>
-						<div className="divider my-0" />
+					<More label="Choisir ce qui te prévient">
 						{prefs.data.events.map((event) => (
-							<label key={event.event} className="flex items-center justify-between gap-3 text-sm cursor-pointer">
+							<label key={event.event} className="flex items-center justify-between gap-3 min-h-11 cursor-pointer">
 								<span>{event.label}</span>
-								<input type="checkbox" className="toggle toggle-sm toggle-primary shrink-0" checked={event.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ [event.event]: e.target.checked })} />
+								<input type="checkbox" className="toggle toggle-primary shrink-0" checked={event.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ [event.event]: e.target.checked })} />
 							</label>
 						))}
-					</>
+						<p className="text-sm text-base-content/60 mt-1">Ces choix valent pour tous tes appareils ({prefs.data.devices} en ce moment).</p>
+					</More>
 				)}
 			</div>
 		</section>

@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 
 use crate::{
-    auth::AdminUser,
+    auth::{AdminUser, SureAdmin, revoke_access},
     error::{AppError, AppResult},
     routes::{auth::hash_password, calendar, dashboard, home},
     state::{AppState, RequestLogEntry},
@@ -37,6 +37,7 @@ pub fn router() -> Router<AppState> {
         .route("/settings", get(get_settings).put(put_settings))
         .route("/feeds/sync", post(sync_feeds))
         .route("/backup", get(backup))
+        .merge(crate::backup::router())
 }
 
 async fn count(s: &AppState, sql: &'static str) -> i64 {
@@ -92,6 +93,7 @@ struct AdminUserRow {
     member_group: String,
     relation: Option<String>,
     avatar_at: Option<DateTime<Utc>>,
+    face: Option<String>,
     email: Option<String>,
     name: String,
     color: String,
@@ -107,7 +109,7 @@ struct AdminUserRow {
 async fn list_users(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Vec<AdminUserRow>>> {
     Ok(Json(
         sqlx::query_as(
-            "SELECT u.id, u.username, u.member_group, u.relation, u.avatar_at, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
+            "SELECT u.id, u.username, u.member_group, u.relation, u.avatar_at, u.face, u.email, u.name, u.color, u.role, u.disabled, u.password_hash IS NOT NULL AS has_password,
                (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
                (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id AND x.expires_at > ?) AS sessions,
                u.created_at, u.last_login_at
@@ -130,6 +132,8 @@ struct UserInput {
     email: Option<String>,
     name: Option<String>,
     color: Option<String>,
+    /// To give a face to someone who hasn't picked one yet; they can change it.
+    face: Option<String>,
     role: Option<String>,
     disabled: Option<bool>,
     /// Mot de passe initial (facultatif : le membre peut se connecter par code e-mail).
@@ -201,7 +205,10 @@ async fn create_user(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b)
         .bind(&id)
         .execute(&s.db)
         .await?;
-    log_activity(&s.db, Some(&a.id), "admin", &format!("a ajouté {name} à la maison"), Some(&id)).await;
+    if let Some(face) = b.face {
+        super::account::set_face(&s, &id, face).await?;
+    }
+    log_activity(&s.db, Some(&a.id), "member", &format!("a ajouté {name} à la maison"), Some(&id)).await;
     Ok(Json(json!({ "id": id })))
 }
 
@@ -213,6 +220,9 @@ async fn update_user(
 ) -> AppResult<StatusCode> {
     let exists: Option<(String,)> = sqlx::query_as("SELECT id FROM users WHERE id = ?").bind(&id).fetch_optional(&s.db).await?;
     exists.ok_or_else(|| AppError::not_found("Membre introuvable"))?;
+    if let Some(face) = b.face {
+        super::account::set_face(&s, &id, face).await?;
+    }
     if id == a.id {
         crate::ensure!(b.role.as_deref().is_none_or(|r| r == "admin"), "Tu ne peux pas retirer ton propre rôle admin");
         crate::ensure!(b.disabled != Some(true), "Tu ne peux pas désactiver ton propre compte");
@@ -252,13 +262,15 @@ async fn update_user(
     if let Some(disabled) = b.disabled {
         sqlx::query("UPDATE users SET disabled = ? WHERE id = ?").bind(disabled).bind(&id).execute(&s.db).await?;
         if disabled {
-            sqlx::query("DELETE FROM sessions WHERE user_id = ?").bind(&id).execute(&s.db).await?;
+            revoke_access(&s, &id, None).await?;
         }
     }
     if let Some(pw) = b.password {
         // Chaîne vide : supprime le mot de passe (connexion par e-mail / passkey uniquement).
         let hash = if pw.is_empty() { None } else { Some(hash_password(&pw)?) };
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?").bind(hash).bind(&id).execute(&s.db).await?;
+        // The admin's own current session stays open.
+        revoke_access(&s, &id, a.session.as_deref()).await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -278,15 +290,13 @@ async fn delete_user(State(s): State<AppState>, AdminUser(a): AdminUser, Path(id
 async fn reset_passkeys(State(s): State<AppState>, AdminUser(a): AdminUser, Path(id): Path<String>) -> AppResult<StatusCode> {
     let r = sqlx::query("DELETE FROM passkeys WHERE user_id = ?").bind(&id).execute(&s.db).await?;
     sqlx::query("UPDATE users SET lock_minutes = NULL WHERE id = ?").bind(&id).execute(&s.db).await?;
-    if id != a.id {
-        sqlx::query("DELETE FROM sessions WHERE user_id = ?").bind(&id).execute(&s.db).await?;
-    }
-    log_activity(&s.db, Some(&a.id), "admin", &format!("a réinitialisé {} passkey(s) d'un membre", r.rows_affected()), Some(&id)).await;
+    revoke_access(&s, &id, a.session.as_deref()).await?;
+    log_activity(&s.db, Some(&a.id), "admin", &format!("a supprimé {} empreinte(s) d'un membre", r.rows_affected()), Some(&id)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn logout_user(State(s): State<AppState>, _a: AdminUser, Path(id): Path<String>) -> AppResult<StatusCode> {
-    sqlx::query("DELETE FROM sessions WHERE user_id = ?").bind(&id).execute(&s.db).await?;
+    revoke_access(&s, &id, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -348,6 +358,8 @@ async fn get_settings(State(s): State<AppState>, _a: AdminUser) -> AppResult<Jso
         "settings": map,
         "extended_features": crate::perms::extended_features(&s).await?,
         "features": crate::perms::FEATURES,
+        "disabled_features": crate::perms::disabled_features(&s).await?,
+        "house": crate::perms::house(&s).await?,
         "env": { "iot_api_url": s.config.iot_api_url.as_ref().map(|u| u.to_string()) }
     })))
 }
@@ -358,6 +370,26 @@ struct SettingsInput {
     require_passkey: Option<bool>,
     /// Sections ouvertes au groupe étendu.
     extended_features: Option<Vec<String>>,
+    /// Sections switched off for everyone.
+    disabled_features: Option<Vec<String>>,
+    /// Rooms of the house, most important first.
+    room_order: Option<Vec<String>>,
+    roof: Option<String>,
+    home_style: Option<String>,
+    /// The first setup is done.
+    house_ready: Option<bool>,
+    /// Icon of the app, empty to follow the seasons.
+    app_icon: Option<String>,
+}
+
+pub async fn save_setting(s: &AppState, key: &str, value: impl serde::Serialize) -> AppResult<()> {
+    let value = match serde_json::to_value(value).map_err(AppError::internal)? {
+        Value::String(text) => text,
+        other => other.to_string(),
+    };
+    sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(key).bind(value).execute(&s.db).await?;
+    Ok(())
 }
 
 async fn put_settings(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b): Json<SettingsInput>) -> AppResult<StatusCode> {
@@ -368,17 +400,39 @@ async fn put_settings(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b
             .execute(&s.db)
             .await?;
     }
+    if let Some(list) = b.disabled_features {
+        let clean: Vec<&str> = crate::perms::FEATURES.iter().copied().filter(|f| list.iter().any(|x| x == f)).collect();
+        save_setting(&s, "disabled_features", clean).await?;
+    }
+    if let Some(order) = b.room_order {
+        save_setting(&s, "room_order", crate::perms::ordered_rooms(&order)).await?;
+    }
+    if let Some(roof) = b.roof {
+        crate::ensure!(crate::perms::ROOFS.contains(&roof.as_str()), "Toit inconnu");
+        save_setting(&s, "roof", roof).await?;
+    }
+    if let Some(style) = b.home_style {
+        crate::ensure!(crate::perms::valid_slug(&style), "Style inconnu");
+        save_setting(&s, "home_style", style).await?;
+    }
+    if let Some(icon) = b.app_icon {
+        crate::ensure!(icon.is_empty() || crate::perms::valid_slug(&icon), "Icône inconnue");
+        save_setting(&s, "app_icon", icon).await?;
+    }
+    if b.house_ready == Some(true) {
+        save_setting(&s, "house_ready", true).await?;
+    }
     if let Some(on) = b.require_passkey {
         if on {
             // Ne pas s'enfermer dehors : l'admin qui active la règle doit déjà avoir une passkey.
             let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM passkeys WHERE user_id = ?").bind(&a.id).fetch_one(&s.db).await?;
-            crate::ensure!(n > 0, "Ajoute d'abord une passkey à ton propre compte");
+            crate::ensure!(n > 0, "Active d'abord l'empreinte sur ton propre compte");
         }
         sqlx::query("INSERT INTO settings (key, value) VALUES ('require_passkey', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
             .bind(if on { "true" } else { "false" })
             .execute(&s.db)
             .await?;
-        log_activity(&s.db, Some(&a.id), "admin", if on { "a rendu la passkey obligatoire" } else { "a rendu la passkey facultative" }, None).await;
+        log_activity(&s.db, Some(&a.id), "admin", if on { "a rendu l'empreinte obligatoire" } else { "a rendu l'empreinte facultative" }, None).await;
     }
     if let Some(u) = b.iot_api_url {
         let u = u.trim().to_string();
@@ -400,8 +454,10 @@ async fn sync_feeds(State(s): State<AppState>, _a: AdminUser) -> StatusCode {
     StatusCode::ACCEPTED
 }
 
-/// Copie cohérente de la base (VACUUM INTO), téléchargée telle quelle.
-async fn backup(State(s): State<AppState>, _a: AdminUser) -> AppResult<Response> {
+/// Copie cohérente de la base (VACUUM INTO), téléchargée telle quelle : toute la maison dans un fichier, d'où
+/// l'empreinte.
+async fn backup(State(s): State<AppState>, SureAdmin(a): SureAdmin) -> AppResult<Response> {
+    log_activity(&s.db, Some(&a.id), "admin", "a téléchargé une copie de la base", None).await;
     let path = std::env::temp_dir().join(format!("home-backup-{}.db", new_id()));
     let path_str = path.to_string_lossy().to_string();
     sqlx::query("VACUUM INTO ?").bind(&path_str).execute(&s.db).await?;

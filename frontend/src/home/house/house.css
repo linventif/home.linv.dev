@@ -1,0 +1,122 @@
+.house {
+	position: relative;
+	height: 100%;
+	overflow-x: clip;
+	overflow-y: auto;
+	background: linear-gradient(var(--sky) 50%, var(--soil) 50%);
+	color: var(--ink);
+	font-family: 'Baloo 2 Variable', 'Baloo 2', system-ui, sans-serif;
+	line-height: 1.15;
+}
+.house-in {
+	position: relative;
+}
+.house-in > svg {
+	display: block;
+	font-family: inherit;
+}
+.house-top {
+	position: absolute;
+	inset: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 60px;
+	padding: 8px 18px;
+	padding-top: calc(8px + env(safe-area-inset-top));
+	font-size: 22px;
+	font-weight: 700;
+}
+.house-room {
+	position: absolute;
+	display: flex;
+	align-items: flex-start;
+	padding: 11px 10px;
+	border: 0;
+	background: none;
+	color: #33241c;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	border-radius: 8px;
+	-webkit-tap-highlight-color: transparent;
+}
+.house-room.attic {
+	align-items: flex-end;
+	justify-content: center;
+	padding: 0 60px 32px;
+}
+.house-room.out {
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+}
+.house-room.garden {
+	align-items: flex-end;
+}
+.house-room:focus-visible {
+	outline: 3px solid #1c6dd0;
+	outline-offset: -3px;
+}
+.house-room:active .house-tag {
+	transform: scale(0.96);
+}
+.house-tag {
+	min-width: 0;
+	max-width: 100%;
+	padding: 5px 11px 6px;
+	border-radius: 14px;
+	background: #fff;
+	box-shadow: 0 3px 0 #33241c2e;
+	font-size: 15px;
+	transition: transform 0.12s;
+}
+.house-tag b,
+.house-tag small {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.house-tag b {
+	font-weight: 700;
+}
+.house-tag small {
+	font-size: 13px;
+	font-weight: 500;
+	color: #6b574a;
+}
+.house-tag.hot {
+	background: #c93a20;
+	color: #fff;
+}
+.house-tag.hot small {
+	color: #ffe5dc;
+}
+.house-badge {
+	position: absolute;
+	top: 0;
+	left: 4px;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 6px;
+	border-radius: 12px;
+	background: #c93a20;
+	color: #fff;
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 25px;
+	text-align: center;
+}
+.house .sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+@media (prefers-reduced-motion: reduce) {
+	.house-tag {
+		transition: none;
+	}
+}

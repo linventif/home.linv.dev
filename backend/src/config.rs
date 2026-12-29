@@ -28,6 +28,8 @@ pub struct Config {
     pub vault_key: Option<String>,
     pub vault_key_file: PathBuf,
     pub vapid_key_file: PathBuf,
+    /// Where the encrypted backups go: another disk, a network drive…
+    pub backup_dir: PathBuf,
     pub admin_username: String,
     pub admin_email: Option<String>,
     /// Connexion par code e-mail (par défaut : seulement si SMTP est configuré).
@@ -104,6 +106,7 @@ impl Config {
             vault_key: var("VAULT_KEY"),
             vapid_key_file: var("VAPID_KEY_FILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data/vapid.key")),
             vault_key_file: var("VAULT_KEY_FILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data/vault.key")),
+            backup_dir: var("BACKUP_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/backups")),
             admin_username: var("ADMIN_USERNAME").unwrap_or_else(|| "admin".into()),
             admin_email: var("ADMIN_EMAIL"),
             admin_name: var("ADMIN_NAME").unwrap_or_else(|| "Admin".into()),
@@ -114,6 +117,16 @@ impl Config {
             session_days: var("SESSION_DAYS").map(|d| d.parse()).transpose().context("SESSION_DAYS")?.unwrap_or(90),
             app_name: var("APP_NAME").unwrap_or_else(|| "Maison".into()),
         })
+    }
+
+    pub fn database_file(&self) -> PathBuf {
+        let path = self.database_url.trim_start_matches("sqlite:").trim_start_matches("//");
+        PathBuf::from(path.split('?').next().unwrap_or(path))
+    }
+
+    /// Folder of the database, where the hub keeps its keys.
+    pub fn data_dir(&self) -> PathBuf {
+        self.database_file().parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), PathBuf::from)
     }
 
     pub fn secure_cookies(&self) -> bool {

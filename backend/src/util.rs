@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 
@@ -47,6 +47,16 @@ pub fn required(s: &str, field: &str, max: usize) -> AppResult<String> {
     Ok(v.to_string())
 }
 
+/// Dates far outside a lifetime are mistakes or attacks: chrono stops the program on sums that go past year 262000.
+pub fn sensible(date: &impl Datelike) -> bool {
+    (1900..=2100).contains(&date.year())
+}
+
+pub fn check_dates<'a, D: Datelike + 'a>(dates: impl IntoIterator<Item = &'a D>) -> AppResult<()> {
+    crate::ensure!(dates.into_iter().all(sensible), "Date invalide");
+    Ok(())
+}
+
 pub fn normalize_email(email: &str) -> AppResult<String> {
     let e = email.trim().to_lowercase();
     let valid = e.len() <= 254
@@ -83,5 +93,18 @@ pub async fn log_activity(db: &Db, user_id: Option<&str>, kind: &str, summary: &
         .await;
     if let Err(e) = res {
         tracing::warn!("impossible d'écrire l'activité: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_dates_of_this_world() {
+        let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        assert!(check_dates(&[at("2026-12-29T10:00:00Z"), at("1950-01-01T00:00:00Z")]).is_ok());
+        assert!(check_dates(&[at("+262142-12-31T00:00:00Z")]).is_err());
+        assert!(check_dates(&[at("2101-01-01T00:00:00Z")]).is_err());
     }
 }

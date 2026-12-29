@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Archive, Pencil, Trash2 } from 'lucide-react';
+import { useConfirm } from '../components/confirm';
 import { del, get, patch } from '../lib/api';
 import { dayTime, range } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
@@ -15,6 +16,7 @@ import { CarFormModal } from './Cars';
 const STATUS: Record<string, string> = { planned: 'Réservée', ongoing: 'En cours', done: 'Terminé', cancelled: 'Annulée' };
 
 export default function CarDetail() {
+	const ask = useConfirm();
 	const { id } = useParams();
 	const nav = useNavigate();
 	const me = useMe().data!;
@@ -56,7 +58,7 @@ export default function CarDetail() {
 						<button
 							className="btn btn-ghost btn-sm text-error"
 							title="Supprimer"
-							onClick={() => confirm(`Supprimer définitivement ${c.name} et tout son historique ?`) && remove.mutate()}
+							onClick={() => ask(`Supprimer définitivement ${c.name} et tout son historique ?`, () => remove.mutate())}
 						>
 							<Trash2 size={16} />
 						</button>

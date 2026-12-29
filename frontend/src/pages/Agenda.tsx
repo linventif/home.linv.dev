@@ -11,7 +11,6 @@ import { Avatar, ErrorBox, Fab, Loading, PageHeader } from '../components/ui';
 import { EventModal } from '../components/EventModal';
 import { CalendarsModal } from '../components/CalendarsModal';
 import { TripModal, TripPriority } from '../components/TripModal';
-import { CarNotifications } from '../components/CarNotifications';
 
 type Item =
 	| { type: 'event'; key: string; start: Date; end: Date; occ: Occurrence }
@@ -97,7 +96,6 @@ export default function Agenda() {
 					</button>
 				}
 			/>
-			{canSeeCars && <CarNotifications />}
 
 			<div className="flex items-center justify-between gap-2 mb-3">
 				<button className="btn btn-sm btn-square" onClick={() => setWeekStart((w) => addWeeks(w, -1))} aria-label="Semaine précédente">

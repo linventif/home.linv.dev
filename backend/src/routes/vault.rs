@@ -108,7 +108,7 @@ fn check_url(url: &Option<String>) -> AppResult<()> {
 
 /// Écrire un secret demande aussi une vérification récente (sinon un téléphone déverrouillé suffirait à
 /// remplacer un mot de passe commun).
-fn require_verified(status: &crate::auth::SessionStatus, user: &CurrentUser) -> AppResult<()> {
+pub fn require_verified(status: &crate::auth::SessionStatus, user: &CurrentUser) -> AppResult<()> {
     if user.session.is_none() {
         return Err(AppError::forbidden("Les jetons d'API n'ont pas accès aux secrets du coffre"));
     }
@@ -119,7 +119,7 @@ fn require_verified(status: &crate::auth::SessionStatus, user: &CurrentUser) -> 
 }
 
 async fn create(State(s): State<AppState>, su: SessionUser, Json(b): Json<EntryInput>) -> AppResult<Json<Entry>> {
-    let u = gate(&s, su).await?;
+    let u = su.open(&s, Some("vault")).await?;
     let kind = b.kind.unwrap_or_else(|| "password".into());
     crate::ensure!(KINDS.contains(&kind.as_str()), "Type inconnu");
     let title = required(b.title.as_deref().unwrap_or(""), "titre", 80)?;
@@ -159,22 +159,8 @@ async fn create(State(s): State<AppState>, su: SessionUser, Json(b): Json<EntryI
     Ok(Json(fetch(&s, &id).await?))
 }
 
-/// Applique verrou et politique passkey comme `CurrentUser`, en gardant l'état de vérification.
-async fn gate(s: &AppState, su: SessionUser) -> AppResult<(CurrentUser, crate::auth::SessionStatus)> {
-    if su.user.group == "extended" && !crate::perms::extended_features(s).await?.iter().any(|f| f == "vault") {
-        return Err(AppError::forbidden("Cette section est réservée à la famille").with_code("forbidden_section"));
-    }
-    if su.status.must_add_passkey {
-        return Err(AppError::forbidden("Ajoute une passkey pour continuer").with_code("passkey_required"));
-    }
-    if su.status.locked {
-        return Err(AppError::new(StatusCode::LOCKED, "Appli verrouillée").with_code("locked"));
-    }
-    Ok((su.user, su.status))
-}
-
 async fn update(State(s): State<AppState>, su: SessionUser, Path(id): Path<String>, Json(b): Json<EntryInput>) -> AppResult<Json<Entry>> {
-    let (u, status) = gate(&s, su).await?;
+    let (u, status) = su.open(&s, Some("vault")).await?;
     let e = fetch(&s, &id).await?;
     check_audience(&u, &e)?;
     let audience = if u.group == "family" { b.audience.clone().unwrap_or(e.audience.clone()) } else { e.audience.clone() };
@@ -187,12 +173,10 @@ async fn update(State(s): State<AppState>, su: SessionUser, Path(id): Path<Strin
     };
     let url = if b.url.is_some() { opt(b.url) } else { e.url };
     check_url(&url)?;
-    // Toucher un élément fort (secret, ou retrait de la protection) demande l'empreinte.
+    // Toucher un élément fort demande l'empreinte, quel que soit le champ : changer l'adresse d'un site suffit à
+    // envoyer quelqu'un taper le mot de passe ailleurs.
     let protected = b.protected.unwrap_or(e.protected);
-    if e.protected && (b.secret.is_some() || !protected) {
-        require_verified(&status, &u)?;
-    }
-    if !e.protected && protected && b.secret.is_some() {
+    if e.protected || (protected && b.secret.is_some()) {
         require_verified(&status, &u)?;
     }
     let new_secret = match b.secret {
@@ -224,10 +208,10 @@ async fn update(State(s): State<AppState>, su: SessionUser, Path(id): Path<Strin
 }
 
 async fn remove(State(s): State<AppState>, su: SessionUser, Path(id): Path<String>) -> AppResult<StatusCode> {
-    let (u, status) = gate(&s, su).await?;
+    let (u, status) = su.open(&s, Some("vault")).await?;
     let e = fetch(&s, &id).await?;
     check_audience(&u, &e)?;
-    if e.protected && e.has_secret {
+    if e.protected {
         require_verified(&status, &u)?;
     }
     sqlx::query("DELETE FROM vault_entries WHERE id = ?").bind(&id).execute(&s.db).await?;
@@ -236,7 +220,7 @@ async fn remove(State(s): State<AppState>, su: SessionUser, Path(id): Path<Strin
 }
 
 async fn reveal(State(s): State<AppState>, su: SessionUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
-    let (u, status) = gate(&s, su).await?;
+    let (u, status) = su.open(&s, Some("vault")).await?;
     let row: Option<(String, Option<String>, bool, String)> =
         sqlx::query_as("SELECT title, secret_enc, protected, audience FROM vault_entries WHERE id = ?").bind(&id).fetch_optional(&s.db).await?;
     let (title, enc, protected, audience) = row.ok_or_else(|| AppError::not_found("Élément introuvable"))?;

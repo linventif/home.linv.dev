@@ -31,7 +31,7 @@ export function PasskeyPrompt({ me }: { me: Me }) {
 
 	const add = useAction(() => registerPasskey(deviceName()), {
 		invalidate: [['me'], ['passkeys']],
-		success: 'Passkey ajoutée : la prochaine fois, connecte-toi à l’empreinte 👆',
+		success: 'C’est fait : la prochaine fois, ton empreinte suffira 👆',
 	});
 
 	if (me.passkeys > 0 || dismissed || !deviceOk) return null;
@@ -53,7 +53,7 @@ export function PasskeyPrompt({ me }: { me: Me }) {
 					<div className="flex-1">
 						<h2 className="font-semibold">Connecte-toi à l'empreinte</h2>
 						<p className="text-sm opacity-90">
-							Ajoute une passkey sur cet appareil : plus besoin de taper ton mot de passe, ton empreinte (ou le code du téléphone) suffit.
+							Plus besoin de taper ton mot de passe : ton empreinte, ou le code du téléphone, suffit.
 						</p>
 					</div>
 					<button className="btn btn-ghost btn-xs btn-circle text-primary-content hover:bg-white/15 border-0" onClick={later} aria-label="Masquer">
@@ -65,7 +65,7 @@ export function PasskeyPrompt({ me }: { me: Me }) {
 						Plus tard
 					</button>
 					<button className="btn btn-sm bg-white text-primary border-0" onClick={() => add.mutate()} disabled={add.isPending}>
-						{add.isPending ? <span className="loading loading-spinner loading-sm" /> : <Fingerprint size={16} />} Ajouter une passkey
+						{add.isPending ? <span className="loading loading-spinner loading-sm" /> : <Fingerprint size={16} />} Activer
 					</button>
 				</div>
 			</div>

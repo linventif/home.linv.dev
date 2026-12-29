@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Check, Hand, MapPin, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { useRef } from 'react';
+import { useConfirm } from '../components/confirm';
 import { uploadIssuePhotos } from '../lib/image';
 import { errorMessage } from '../lib/api';
 import { useToast } from '../components/toast';
@@ -15,6 +16,7 @@ import { Avatar, ErrorBox, Loading } from '../components/ui';
 const KEYS = [['issues'], ['issue'], ['dashboard'], ['activity']];
 
 export default function IssueDetail() {
+	const ask = useConfirm();
 	const { id } = useParams();
 	const nav = useNavigate();
 	const me = useMe().data!;
@@ -45,7 +47,7 @@ export default function IssueDetail() {
 		invalidate: [['issue', id], ['issues']],
 		onSuccess: () => setComment(''),
 	});
-	const remove = useAction(() => del(`/issues/${id}`), { invalidate: KEYS, success: 'Signalement supprimé', onSuccess: () => nav('/issues') });
+	const remove = useAction(() => del(`/issues/${id}`), { invalidate: KEYS, success: 'Souci supprimé', onSuccess: () => nav('/issues') });
 
 	if (issue.isPending) return <Loading />;
 	if (issue.isError) return <ErrorBox error={issue.error} />;
@@ -57,10 +59,10 @@ export default function IssueDetail() {
 		<div className="flex flex-col gap-4">
 			<div className="flex justify-between">
 				<Link to="/issues" className="btn btn-ghost btn-sm">
-					<ArrowLeft size={16} /> Signalements
+					<ArrowLeft size={16} /> Soucis
 				</Link>
 				{canDelete && (
-					<button className="btn btn-ghost btn-sm text-error" onClick={() => confirm('Supprimer ce signalement ?') && remove.mutate()}>
+					<button className="btn btn-ghost btn-sm text-error" onClick={() => ask(`Supprimer « ${i.title} » ?`, () => remove.mutate())}>
 						<Trash2 size={16} />
 					</button>
 				)}
@@ -161,10 +163,10 @@ export default function IssueDetail() {
 										className="btn btn-sm btn-error"
 										onClick={(e) => {
 											e.stopPropagation();
-											if (confirm('Supprimer cette photo ?')) {
+											ask('Supprimer cette photo ?', () => {
 												removePhoto.mutate(viewing);
 												setViewing(null);
-											}
+											});
 										}}
 									>
 										<Trash2 size={14} /> Supprimer

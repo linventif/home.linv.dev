@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { addDays, addHours, isSameDay, startOfDay } from 'date-fns';
 import { Lock, MapPin, Pencil, Trash2 } from 'lucide-react';
+import { useConfirm } from './confirm';
 import { del, patch, post } from '../lib/api';
 import { EVENT_CATEGORIES, RECURRENCES, dayTime, fmt, fromLocalInput, toDateInput, toLocalInput } from '../lib/format';
 import { useAction, useMe, useMembers } from '../lib/hooks';
 import type { Occurrence } from '../lib/types';
-import { Avatar, Field, Modal } from './ui';
+import { Avatar, Field, Modal, More } from './ui';
 import { DateTimeInput } from './DateTimeInput';
 
 const KEYS = [['events'], ['dashboard'], ['activity']];
@@ -48,6 +49,7 @@ function EventView({ occ, onClose, onEdit }: { occ: Occurrence; onClose: () => v
 }
 
 function EventForm({ occ, defaultDay, onClose }: { occ: Occurrence | null; defaultDay: Date | null; onClose: () => void }) {
+	const ask = useConfirm();
 	const me = useMe().data!;
 	const members = useMembers();
 	const base = (() => {
@@ -112,104 +114,104 @@ function EventForm({ occ, defaultDay, onClose }: { occ: Occurrence | null; defau
 	};
 
 	return (
-		<Modal open onClose={onClose} title={occ ? 'Modifier' : 'Nouvel événement'}>
+		<Modal open onClose={onClose} title={occ ? 'Modifier' : 'Ajouter à l’agenda'}>
 			<form onSubmit={submit} className="flex flex-col gap-1">
 				<Field label="Quoi ?">
 					<input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Foot, dentiste, boulot…" required autoFocus={!occ} />
 				</Field>
-				<div className="grid grid-cols-2 gap-3">
-					<Field label="Pour qui ?">
-						<select className="select w-full" value={owner} onChange={(e) => setOwner(e.target.value)} disabled={!!occ}>
-							{members.data?.map((m) => (
-								<option key={m.id} value={m.id}>
-									{m.id === me.id ? 'Moi' : m.name}
-								</option>
-							))}
-						</select>
-					</Field>
-					<Field label="Type">
-						<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
-							{Object.entries(EVENT_CATEGORIES).map(([k, v]) => (
-								<option key={k} value={k}>
-									{v.emoji} {v.label}
-								</option>
-							))}
-						</select>
-					</Field>
-				</div>
-				<label className="label cursor-pointer gap-3 mt-2">
-					<input type="checkbox" className="toggle toggle-sm" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
-					<span className="text-base-content">Toute la journée</span>
-				</label>
 				{allDay ? (
-					<div className="grid grid-cols-2 gap-3">
-						<Field label="Du">
-							<input type="date" className="input w-full" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-						</Field>
-						<Field label="Au">
+					<Field label="Quel jour ?">
+						<input type="date" className="input w-full" value={startDate} onChange={(e) => { setStartDate(e.target.value); if (e.target.value > endDate) setEndDate(e.target.value); }} required />
+					</Field>
+				) : (
+					<Field label="Quand ?">
+						<DateTimeInput
+							label="Début"
+							value={start}
+							onChange={(v) => {
+								// Moves the end along, to keep the same duration.
+								const dur = new Date(end).getTime() - new Date(start).getTime();
+								setStart(v);
+								if (v && dur > 0) setEnd(toLocalInput(new Date(new Date(v).getTime() + dur)));
+							}}
+							required
+						/>
+					</Field>
+				)}
+				{occ?.recurrence && (
+					<p className="text-sm text-base-content/70 mt-1">
+						Le changement vaut pour toutes les dates, depuis le {dayTime(occ.start_at)}.
+					</p>
+				)}
+				<More open={!!occ && (allDay || owner !== me.id || category !== 'personal' || !!recurrence || !!location || !!description || priv)}>
+					<label className="flex items-center gap-3 cursor-pointer min-h-11">
+						<input type="checkbox" className="toggle" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
+						<span>Toute la journée</span>
+					</label>
+					{allDay ? (
+						<Field label="Jusqu’au">
 							<input type="date" className="input w-full" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} />
 						</Field>
-					</div>
-				) : (
-					<div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
-						<Field label="Début">
-							<DateTimeInput
-								label="Début"
-								value={start}
-								onChange={(v) => {
-									// Décale la fin pour garder la même durée.
-									const dur = new Date(end).getTime() - new Date(start).getTime();
-									setStart(v);
-									if (v && dur > 0) setEnd(toLocalInput(new Date(new Date(v).getTime() + dur)));
-								}}
-								required
-							/>
-						</Field>
+					) : (
 						<Field label="Fin">
 							<DateTimeInput label="Fin" value={end} min={start} onChange={setEnd} required />
 						</Field>
-					</div>
-				)}
-				<div className="grid grid-cols-2 gap-3">
-					<Field label="Répéter">
-						<select className="select w-full" value={recurrence} onChange={(e) => setRecurrence(e.target.value)}>
-							<option value="">Jamais</option>
-							{Object.entries(RECURRENCES).map(([k, v]) => (
-								<option key={k} value={k}>
-									{v}
-								</option>
-							))}
-						</select>
-					</Field>
-					{recurrence && (
-						<Field label="Jusqu'au">
-							<input type="date" className="input w-full" value={until} onChange={(e) => setUntil(e.target.value)} />
-						</Field>
 					)}
-				</div>
-				{occ?.recurrence && (
-					<p className="text-xs text-base-content/60">
-						Les modifications s'appliquent à toute la série (depuis le {dayTime(occ.start_at)}).
-					</p>
-				)}
-				<Field label="Où ? (facultatif)">
-					<input className="input w-full" value={location} onChange={(e) => setLocation(e.target.value)} />
-				</Field>
-				<Field label="Détails (facultatif)">
-					<textarea className="textarea w-full" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
-				</Field>
-				<label className="label cursor-pointer gap-3 mt-2 whitespace-normal">
-					<input type="checkbox" className="toggle toggle-sm" checked={priv} onChange={(e) => setPriv(e.target.checked)} />
-					<span className="text-base-content flex items-center gap-1">
-						<Lock size={14} /> Privé (les autres voient « Occupé »)
-					</span>
-				</label>
+					<div className="grid grid-cols-2 gap-3">
+						<Field label="Pour qui ?">
+							<select className="select w-full" value={owner} onChange={(e) => setOwner(e.target.value)} disabled={!!occ}>
+								{members.data?.map((m) => (
+									<option key={m.id} value={m.id}>
+										{m.id === me.id ? 'Moi' : m.name}
+									</option>
+								))}
+							</select>
+						</Field>
+						<Field label="Type">
+							<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
+								{Object.entries(EVENT_CATEGORIES).map(([k, v]) => (
+									<option key={k} value={k}>
+										{v.emoji} {v.label}
+									</option>
+								))}
+							</select>
+						</Field>
+						<Field label="Répéter">
+							<select className="select w-full" value={recurrence} onChange={(e) => setRecurrence(e.target.value)}>
+								<option value="">Jamais</option>
+								{Object.entries(RECURRENCES).map(([k, v]) => (
+									<option key={k} value={k}>
+										{v}
+									</option>
+								))}
+							</select>
+						</Field>
+						{recurrence && (
+							<Field label="Jusqu’au">
+								<input type="date" className="input w-full" value={until} onChange={(e) => setUntil(e.target.value)} />
+							</Field>
+						)}
+					</div>
+					<Field label="Où ?">
+						<input className="input w-full" value={location} onChange={(e) => setLocation(e.target.value)} />
+					</Field>
+					<Field label="Détails">
+						<textarea className="textarea w-full" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+					</Field>
+					<label className="flex items-center gap-3 cursor-pointer min-h-11">
+						<input type="checkbox" className="toggle" checked={priv} onChange={(e) => setPriv(e.target.checked)} />
+						<span className="flex items-center gap-1.5">
+							<Lock size={15} className="shrink-0" /> Privé : les autres voient seulement « Occupé »
+						</span>
+					</label>
+				</More>
 				<div className="flex gap-2 mt-4">
 					{occ && (
 						<button
 							type="button"
 							className="btn btn-error btn-soft"
-							onClick={() => confirm(occ.recurrence ? 'Supprimer toute la série ?' : 'Supprimer cet événement ?') && remove.mutate()}
+							aria-label="Supprimer"
+							onClick={() => ask(occ.recurrence ? `Supprimer « ${occ.title} » ? Toutes les dates seront supprimées.` : `Supprimer « ${occ.title} » ?`, () => remove.mutate())}
 						>
 							<Trash2 size={16} />
 						</button>

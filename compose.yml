@@ -13,6 +13,14 @@ services:
       - "${APP_PORT:-8080}:8080"
     volumes:
       - data:/data
+      # Encrypted backups, turned on in the app: Réglages → Avancé → Sauvegardes. Set BACKUPS in .env to a folder on
+      # another disk (owned by user 10001): a volume on this server protects from mistakes, not from a dead disk.
+      - ${BACKUPS:-backups}:/backups
+    # Collects the processes that Plakar leaves behind.
+    init: true
+    # The hub runs as an ordinary user and needs none of the powers of the system.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\":true' <&3"]
       interval: 30s
@@ -22,3 +30,4 @@ services:
 
 volumes:
   data:
+  backups:

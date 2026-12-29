@@ -1,45 +1,63 @@
 import { useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router';
+import { Link, Route, Routes, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Cpu, Database, Download, Gauge, Mail, RefreshCw, Settings, Shield, Trash2, UserPlus, Users } from 'lucide-react';
+import { Cpu, Download, House, RefreshCw, Settings, Trash2, UserPlus, Users } from 'lucide-react';
+import { useConfirm } from '../../components/confirm';
+import BackupsTab from './BackupsTab';
 import DevicesTab from './Devices';
+import HouseTab, { useHouseSettings } from './HouseTab';
+import { UserModal, type AdminUserRow } from './UserModal';
 import { del, get, patch, post, put } from '../../lib/api';
-import { COLORS, ago, fmt } from '../../lib/format';
+import { ago, fmt } from '../../lib/format';
 import { useAction, useMe } from '../../lib/hooks';
+import { ROOMS } from '../../lib/rooms';
 import type { Activity as ActivityEntry } from '../../lib/types';
-import { Avatar, ColorPicker, ErrorBox, Field, Loading, Modal, PageHeader } from '../../components/ui';
+import { Avatar, ErrorBox, Field, Loading, More, PageHeader } from '../../components/ui';
+import { useVerified } from '../../components/verified';
 
 const TABS = [
-	{ to: '', label: "Vue d'ensemble", icon: Gauge, end: true },
+	{ to: '', label: 'Maison', icon: House },
 	{ to: 'users', label: 'Membres', icon: Users },
 	{ to: 'devices', label: 'Appareils', icon: Cpu },
-	{ to: 'sessions', label: 'Sessions', icon: Shield },
-	{ to: 'requests', label: 'Requêtes', icon: Activity },
-	{ to: 'mail', label: 'E-mails', icon: Mail },
-	{ to: 'activity', label: 'Journal', icon: Database },
-	{ to: 'settings', label: 'Réglages', icon: Settings },
+	{ to: 'advanced', label: 'Avancé', icon: Settings },
+];
+/** Diagnostics and rarely used settings, away from everyday ones. */
+const ADVANCED = [
+	{ to: 'advanced', label: 'État', el: <Overview /> },
+	{ to: 'backups', label: 'Sauvegardes', el: <BackupsTab /> },
+	{ to: 'settings', label: 'Sécurité', el: <SettingsTab /> },
+	{ to: 'sessions', label: 'Connexions', el: <SessionsTab /> },
+	{ to: 'activity', label: 'Journal', el: <ActivityTab /> },
+	{ to: 'mail', label: 'E-mails', el: <MailTab /> },
+	{ to: 'requests', label: 'Requêtes', el: <RequestsTab /> },
 ];
 
 export default function Admin() {
+	const tab = useLocation().pathname.split('/')[2] ?? '';
+	const advanced = ADVANCED.some((a) => a.to === tab);
 	return (
 		<>
-			<PageHeader title="Admin / debug" subtitle="Gestion de la maison et diagnostic" />
-			<div role="tablist" className="tabs tabs-box mb-5 overflow-x-auto flex-nowrap">
-				{TABS.map((t) => (
-					<NavLink key={t.to} to={t.to ? `/admin/${t.to}` : '/admin'} end={t.end} role="tab" className={({ isActive }) => `tab gap-1.5 whitespace-nowrap ${isActive ? 'tab-active' : ''}`}>
-						<t.icon size={15} /> {t.label}
-					</NavLink>
-				))}
-			</div>
+			<PageHeader title="Réglages de la maison" />
+			<nav aria-label="Réglages" className="flex gap-1 mb-5 -mx-4 px-4 overflow-x-auto">
+				{TABS.map((t) => {
+					const active = t.to === tab || (t.to === 'advanced' && advanced);
+					return (
+						<Link key={t.to} to={t.to ? `/admin/${t.to}` : '/admin'} aria-current={active ? 'page' : undefined} className={`btn rounded-full px-3 sm:px-4 ${active ? 'btn-primary' : 'btn-ghost'}`}>
+							<t.icon size={18} className="max-sm:hidden" /> {t.label}
+						</Link>
+					);
+				})}
+			</nav>
+			{advanced && (
+				<nav aria-label="Avancé" className="flex flex-wrap gap-1.5 mb-5">
+					{ADVANCED.map((t) => <Link key={t.to} to={`/admin/${t.to}`} aria-current={t.to === tab ? 'page' : undefined} className={`btn btn-sm rounded-full ${t.to === tab ? 'btn-neutral' : ''}`}>{t.label}</Link>)}
+				</nav>
+			)}
 			<Routes>
-				<Route index element={<Overview />} />
+				<Route index element={<HouseTab />} />
 				<Route path="users" element={<UsersTab />} />
 				<Route path="devices" element={<DevicesTab />} />
-				<Route path="sessions" element={<SessionsTab />} />
-				<Route path="requests" element={<RequestsTab />} />
-				<Route path="mail" element={<MailTab />} />
-				<Route path="activity" element={<ActivityTab />} />
-				<Route path="settings" element={<SettingsTab />} />
+				{ADVANCED.map((t) => <Route key={t.to} path={t.to} element={t.el} />)}
 			</Routes>
 		</>
 	);
@@ -63,7 +81,7 @@ interface OverviewData {
 const COUNT_LABELS: Record<string, string> = {
 	users: 'Membres',
 	sessions: 'Sessions',
-	passkeys: 'Passkeys',
+	passkeys: 'Empreintes',
 	api_tokens: "Jetons d'API",
 	cars: 'Voitures',
 	trips: 'Trajets',
@@ -71,8 +89,8 @@ const COUNT_LABELS: Record<string, string> = {
 	imported_events: 'Événements importés',
 	feeds: 'Calendriers externes',
 	notes: 'Notes',
-	issues_open: 'Signalements ouverts',
-	issues: 'Signalements (total)',
+	issues_open: 'Soucis en cours',
+	issues: 'Soucis (total)',
 	devices: 'Appareils',
 	shopping: 'Articles à acheter',
 	clips: 'Éléments partagés',
@@ -86,6 +104,9 @@ function uptime(s: number) {
 function Overview() {
 	const q = useQuery({ queryKey: ['admin', 'overview'], queryFn: () => get<OverviewData>('/admin/overview'), refetchInterval: 15_000 });
 	const health = useQuery({ queryKey: ['admin', 'health'], queryFn: () => get<{ ok: boolean }>('/health'), refetchInterval: 15_000 });
+	const { verified, dialog } = useVerified();
+	// The browser downloads the file by itself, and cannot ask for the fingerprint: this is done just before.
+	const download = useAction(() => verified(() => get('/auth/verified')), { onSuccess: () => location.assign('/api/admin/backup') });
 	const syncFeeds = useAction(() => post('/admin/feeds/sync'), { success: 'Synchronisation des calendriers lancée' });
 	if (q.isPending) return <Loading />;
 	if (q.isError) return <ErrorBox error={q.error} retry={() => q.refetch()} />;
@@ -108,7 +129,7 @@ function Overview() {
 				<div className="stat">
 					<div className="stat-title">E-mails</div>
 					<div className="stat-value text-2xl">{d.smtp_configured ? 'SMTP OK' : 'Désactivés'}</div>
-					<div className="stat-desc">{d.email_login ? 'Connexion par code e-mail active' : 'Connexion par identifiant + mot de passe / passkey'}</div>
+					<div className="stat-desc">{d.email_login ? 'Connexion par code e-mail active' : 'Connexion par identifiant + mot de passe ou empreinte'}</div>
 				</div>
 			</div>
 
@@ -127,7 +148,7 @@ function Overview() {
 					<div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
 						<span className="text-base-content/60">URL publique</span>
 						<span className="font-mono break-all">{d.public_url}</span>
-						<span className="text-base-content/60">RP ID passkeys</span>
+						<span className="text-base-content/60">Domaine des empreintes</span>
 						<span className="font-mono">{d.rp_id}</span>
 						<span className="text-base-content/60">Fuseau</span>
 						<span>{d.timezone}</span>
@@ -137,37 +158,22 @@ function Overview() {
 						<span>{fmt(d.started_at, 'd MMM yyyy HH:mm:ss')}</span>
 					</div>
 					<div className="flex flex-wrap gap-2 mt-3">
-						<a href="/api/admin/backup" className="btn btn-sm">
-							<Download size={16} /> Télécharger une sauvegarde de la base
-						</a>
+						<button className="btn btn-sm" onClick={() => download.mutate()}>
+							<Download size={16} /> Télécharger la base
+						</button>
 						<button className="btn btn-sm" onClick={() => syncFeeds.mutate()}>
 							<RefreshCw size={16} /> Resynchroniser les calendriers
 						</button>
 					</div>
 				</div>
 			</div>
+			{dialog}
 		</div>
 	);
 }
 
-interface AdminUserRow {
-	id: string;
-	username: string;
-	group: 'family' | 'extended';
-	relation: string | null;
-	email: string | null;
-	name: string;
-	color: string;
-	role: 'admin' | 'member';
-	disabled: boolean;
-	has_password: boolean;
-	passkeys: number;
-	sessions: number;
-	created_at: string;
-	last_login_at: string | null;
-}
-
 function UsersTab() {
+	const ask = useConfirm();
 	const me = useMe().data!;
 	const users = useQuery({ queryKey: ['admin', 'users'], queryFn: () => get<AdminUserRow[]>('/admin/users') });
 	const [editing, setEditing] = useState<AdminUserRow | 'new' | null>(null);
@@ -179,184 +185,45 @@ function UsersTab() {
 	const remove = useAction((id: string) => del(`/admin/users/${id}`), { invalidate: [['admin'], ['users']], success: 'Membre supprimé' });
 	const resetPasskeys = useAction((id: string) => del(`/admin/users/${id}/passkeys`), {
 		invalidate: [['admin'], ['me']],
-		success: 'Passkeys réinitialisées : le membre se reconnecte avec son mot de passe',
+		success: 'Empreinte effacée : la connexion se fait avec le mot de passe',
 	});
 
 	if (users.isPending) return <Loading />;
 	if (users.isError) return <ErrorBox error={users.error} />;
 	return (
 		<>
-			<div className="flex justify-end mb-3">
-				<button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}>
-					<UserPlus size={16} /> Ajouter un membre
-				</button>
-			</div>
-			<div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
-				<table className="table table-sm">
-					<thead>
-						<tr>
-							<th>Membre</th>
-							<th>Groupe</th>
-							<th>Connexion</th>
-							<th>Dernière connexion</th>
-							<th />
-						</tr>
-					</thead>
-					<tbody>
-						{users.data.map((u) => (
-							<tr key={u.id} className={u.disabled ? 'opacity-50' : ''}>
-								<td>
-									<div className="flex items-center gap-2">
-										<Avatar userId={u.id} name={u.name} color={u.color} />
-										<div>
-											<div className="font-medium">{u.name}</div>
-											<div className="text-xs text-base-content/60">
-												@{u.username}
-												{u.email && ` · ${u.email}`}
-											</div>
-										</div>
-									</div>
-								</td>
-								<td>
-									<span className={`badge badge-sm ${u.group === 'family' ? 'badge-secondary badge-soft' : 'badge-ghost'}`}>
-										{u.group === 'family' ? 'Famille' : 'Étendu'}
-									</span>
-									{u.relation && <span className="text-xs text-base-content/60 ml-1">{u.relation}</span>}
-									{u.role === 'admin' && <span className="badge badge-sm badge-primary ml-1">admin</span>}
-									{u.disabled && <span className="badge badge-sm badge-error ml-1">désactivé</span>}
-								</td>
-								<td className="text-xs">
-									{u.has_password ? '🔑 mdp' : ''} {u.passkeys > 0 ? `👆 ${u.passkeys} passkey` : ''} · {u.sessions} session(s)
-								</td>
-								<td className="text-xs">{u.last_login_at ? ago(u.last_login_at) : 'jamais'}</td>
-								<td>
-									<div className="flex justify-end gap-1">
-										<button className="btn btn-xs" onClick={() => setEditing(u)}>
-											Modifier
-										</button>
-										{u.id !== me.id && (
-											<>
-												<button className="btn btn-xs" onClick={() => toggle.mutate(u)}>
-													{u.disabled ? 'Réactiver' : 'Désactiver'}
-												</button>
-												<button className="btn btn-xs" onClick={() => logout.mutate(u.id)} disabled={u.sessions === 0}>
-													Déconnecter
-												</button>
-												<button
-													className="btn btn-xs"
-													disabled={u.passkeys === 0}
-													title="Téléphone perdu ou changé"
-													onClick={() =>
-														confirm(`Supprimer les passkeys de ${u.name} ? Il/elle devra se reconnecter avec son mot de passe (redéfinis-le si besoin) puis en créer une nouvelle.`) &&
-														resetPasskeys.mutate(u.id)
-													}
-												>
-													Réinit. passkeys
-												</button>
-												<button
-													className="btn btn-xs btn-error btn-soft"
-													onClick={() => confirm(`Supprimer ${u.name} ? Ses événements et trajets seront supprimés.`) && remove.mutate(u.id)}
-												>
-													<Trash2 size={12} />
-												</button>
-											</>
-										)}
-									</div>
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			</div>
-			<p className="text-xs text-base-content/60 mt-3">
-				Donne à chaque membre son identifiant et son mot de passe initial : il pourra le changer et ajouter une passkey (empreinte) depuis son
-				profil.
-			</p>
+			<ul className="grid gap-3 md:grid-cols-2 items-start">
+				{users.data.map((u) => (
+					<li key={u.id} className="rounded-box bg-base-100 border border-base-300 p-4">
+						<div className={`flex items-center gap-3 ${u.disabled ? 'opacity-50' : ''}`}>
+							<Avatar userId={u.id} name={u.name} color={u.color} size="md" />
+							<div className="min-w-0 flex-1">
+								<b className="block text-lg leading-tight truncate">{u.name}</b>
+								<span className="block text-sm text-base-content/65">
+									{[u.relation, u.group === 'extended' && 'entourage', u.role === 'admin' && 'admin', u.disabled && 'désactivé', u.last_login_at ? `vu ${ago(u.last_login_at)}` : 'jamais venu'].filter(Boolean).join(' · ')}
+								</span>
+							</div>
+							<button className="btn btn-sm" onClick={() => setEditing(u)}>Modifier</button>
+						</div>
+						{u.id !== me.id && (
+							<More label="Téléphone perdu, départ…">
+								<div className="flex flex-wrap gap-2">
+									{u.passkeys > 0 && <button className="btn btn-sm" onClick={() => ask(`Effacer l’empreinte de ${u.name} ? ${u.name} devra se reconnecter avec son mot de passe, puis réactiver son empreinte.`, () => resetPasskeys.mutate(u.id))}>Effacer l’empreinte</button>}
+									{u.sessions > 0 && <button className="btn btn-sm" onClick={() => ask(`Déconnecter ${u.name} ? Tous ses appareils devront se reconnecter.`, () => logout.mutate(u.id))}>Déconnecter partout</button>}
+									<button className="btn btn-sm" onClick={() => u.disabled ? toggle.mutate(u) : ask(`Désactiver ${u.name} ? ${u.name} ne pourra plus se connecter, jusqu’à ce que tu réactives son compte.`, () => toggle.mutate(u))}>{u.disabled ? 'Réactiver' : 'Désactiver'}</button>
+									<button className="btn btn-sm btn-error btn-soft" onClick={() => ask(`Supprimer ${u.name} ? Ses événements et ses trajets seront supprimés pour toujours.`, () => remove.mutate(u.id))}><Trash2 size={14} /> Supprimer</button>
+								</div>
+							</More>
+						)}
+					</li>
+				))}
+			</ul>
+			<button className="btn btn-primary btn-lg w-full md:w-auto mt-4" onClick={() => setEditing('new')}>
+				<UserPlus size={20} /> Ajouter une personne
+			</button>
+			<GuestAccess />
 			{editing && <UserModal user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 		</>
-	);
-}
-
-function UserModal({ user, onClose }: { user: AdminUserRow | null; onClose: () => void }) {
-	const [name, setName] = useState(user?.name ?? '');
-	const [username, setUsername] = useState(user?.username ?? '');
-	const [group, setGroup] = useState<'family' | 'extended'>(user?.group ?? 'family');
-	const [relation, setRelation] = useState(user?.relation ?? '');
-	const [email, setEmail] = useState(user?.email ?? '');
-	const [role, setRole] = useState(user?.role ?? 'member');
-	const [color, setColor] = useState(user?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)]!);
-	const [password, setPassword] = useState('');
-	const save = useAction(
-		() => {
-			const body: Record<string, unknown> = { name, username, email, role, color, group, relation };
-			if (password) body.password = password;
-			return user ? patch(`/admin/users/${user.id}`, body) : post('/admin/users', body);
-		},
-		{ invalidate: [['admin'], ['users']], success: user ? 'Membre mis à jour' : 'Membre ajouté', onSuccess: onClose },
-	);
-	return (
-		<Modal open onClose={onClose} title={user ? `Modifier ${user.name}` : 'Nouveau membre'}>
-			<form
-				className="flex flex-col gap-1"
-				onSubmit={(e) => {
-					e.preventDefault();
-					save.mutate();
-				}}
-			>
-				<Field label="Nom">
-					<input className="input w-full" value={name} onChange={(e) => setName(e.target.value)} required />
-				</Field>
-				<Field label="Identifiant de connexion" hint="Lettres, chiffres, . _ - (ex. marie)">
-					<input
-						className="input w-full"
-						value={username}
-						onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s/g, ''))}
-						autoCapitalize="none"
-						required
-						minLength={2}
-						maxLength={32}
-						pattern="[a-z0-9._\-]+"
-					/>
-				</Field>
-				<Field label="E-mail (facultatif)">
-					<input type="email" className="input w-full" value={email} onChange={(e) => setEmail(e.target.value)} />
-				</Field>
-				<div className="grid grid-cols-2 gap-3">
-					<Field label="Groupe">
-						<select className="select w-full" value={group} onChange={(e) => setGroup(e.target.value as 'family' | 'extended')}>
-							<option value="family">Famille (accès complet)</option>
-							<option value="extended">Étendu (entourage)</option>
-						</select>
-					</Field>
-					<Field label="Lien (facultatif)">
-						<input className="input w-full" value={relation} onChange={(e) => setRelation(e.target.value)} placeholder="père, fille, petit ami…" />
-					</Field>
-				</div>
-				<Field label="Rôle">
-					<select className="select w-full" value={role} onChange={(e) => setRole(e.target.value as 'admin' | 'member')}>
-						<option value="member">Membre</option>
-						<option value="admin">Admin</option>
-					</select>
-				</Field>
-				<Field label={user ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe initial'} hint="8 caractères minimum, à transmettre au membre">
-					<input
-						type="text"
-						autoComplete="off"
-						className="input w-full font-mono"
-						value={password}
-						onChange={(e) => setPassword(e.target.value)}
-						minLength={8}
-						required={!user}
-					/>
-				</Field>
-				<Field label="Couleur">
-					<ColorPicker value={color} onChange={setColor} colors={COLORS} />
-				</Field>
-				<button className="btn btn-primary mt-4" disabled={save.isPending}>
-					Enregistrer
-				</button>
-			</form>
-		</Modal>
 	);
 }
 
@@ -371,8 +238,9 @@ interface SessionRow {
 }
 
 function SessionsTab() {
+	const ask = useConfirm();
 	const q = useQuery({ queryKey: ['admin', 'sessions'], queryFn: () => get<SessionRow[]>('/admin/sessions') });
-	const revoke = useAction((id: string) => del(`/admin/sessions/${id}`), { invalidate: [['admin', 'sessions']], success: 'Session révoquée' });
+	const revoke = useAction((id: string) => del(`/admin/sessions/${id}`), { invalidate: [['admin', 'sessions']], success: 'Appareil déconnecté' });
 	if (q.isPending) return <Loading />;
 	if (q.isError) return <ErrorBox error={q.error} />;
 	return (
@@ -399,8 +267,8 @@ function SessionsTab() {
 							<td className="text-xs">{ago(s.created_at)}</td>
 							<td className="text-xs">{ago(s.last_seen_at)}</td>
 							<td>
-								<button className="btn btn-xs btn-error btn-soft" onClick={() => revoke.mutate(s.id)}>
-									Révoquer
+								<button className="btn btn-xs btn-error btn-soft" onClick={() => ask(`Déconnecter cet appareil de ${s.user_name} ?`, () => revoke.mutate(s.id))}>
+									Déconnecter
 								</button>
 							</td>
 						</tr>
@@ -534,29 +402,31 @@ function ActivityTab() {
 	);
 }
 
-const FEATURE_LABELS: Record<string, string> = {
-	cars: '🚗 Voitures',
-	agenda: '📅 Agenda',
-	shopping: '🛒 Courses',
-	inventory: '📦 Inventaire',
-	notes: '📝 Notes',
-	issues: '⚠️ Signalements',
-	share: '📋 Partage rapide',
-	vault: '🗝️ Coffre (seulement les éléments marqués « étendu »)',
-	house: '🏊 Maison connectée',
-	chores: '✅ Tâches récurrentes',
-	rules: '📖 Règles de la maison',
-};
+/** What people outside the house can open. */
+function GuestAccess() {
+	const q = useHouseSettings();
+	const save = useAction((body: Record<string, unknown>) => put('/admin/settings', body), { invalidate: [['admin', 'settings'], ['me']] });
+	if (!q.data) return null;
+	const open = q.data.extended_features;
+	const parts = Object.values(ROOMS).flatMap((r) => r.parts.map((p) => ({ ...p, label: r.parts.length > 1 || r.label === p.label ? p.label : r.label })));
+	if (q.data.house.equipment.length) parts.push({ feature: 'house', to: '/house', label: 'Maison connectée' });
+	return (
+		<section className="mt-8 flex flex-col gap-2">
+			<h2 className="font-bold text-xl">Ce que l’entourage peut ouvrir</h2>
+			<p className="text-base-content/70">Les personnes de la maison voient tout. Pour les codes, l’entourage ne voit que ceux marqués « visible par l’entourage ».</p>
+			<div className="flex flex-wrap gap-2 mt-1">
+				{parts.filter((p) => !q.data.disabled_features.includes(p.feature)).map((p) => (
+					<input key={p.feature} type="checkbox" className="btn rounded-full checked:btn-primary" aria-label={p.label} checked={open.includes(p.feature)} disabled={save.isPending}
+						onChange={(e) => save.mutate({ extended_features: e.target.checked ? [...open, p.feature] : open.filter((f) => f !== p.feature) })} />
+				))}
+			</div>
+		</section>
+	);
+}
 
 function SettingsTab() {
 	const me = useMe().data!;
-	const q = useQuery({
-		queryKey: ['admin', 'settings'],
-		queryFn: () =>
-			get<{ settings: Record<string, string>; extended_features: string[]; features: string[]; env: { iot_api_url: string | null } }>(
-				'/admin/settings',
-			),
-	});
+	const q = useHouseSettings();
 	const [iot, setIot] = useState<string | null>(null);
 	const save = useAction((body: Record<string, unknown>) => put('/admin/settings', body), {
 		invalidate: [['admin'], ['home'], ['me']],
@@ -564,52 +434,34 @@ function SettingsTab() {
 	});
 	if (q.isPending) return <Loading />;
 	if (q.isError) return <ErrorBox error={q.error} />;
-	const value = iot ?? q.data.settings.iot_api_url ?? '';
 	const requirePasskey = q.data.settings.require_passkey === 'true';
-	const ext = q.data.extended_features;
-	const toggleFeature = (f: string) => save.mutate({ extended_features: ext.includes(f) ? ext.filter((x) => x !== f) : [...ext, f] });
 
 	return (
 		<div className="grid gap-4 lg:grid-cols-2 items-start">
-			<div className="card bg-base-100 border border-base-300">
+			<section className="card bg-base-100 border border-base-300">
 				<div className="card-body p-4 gap-3">
-					<h3 className="font-semibold">Sécurité</h3>
-					<label className="label cursor-pointer gap-3 items-start whitespace-normal">
+					<label className="flex gap-3 items-start cursor-pointer">
 						<input
 							type="checkbox"
-							className="toggle toggle-primary mt-0.5"
+							className="toggle toggle-primary mt-1"
 							checked={requirePasskey}
 							disabled={save.isPending || (!requirePasskey && me.passkeys === 0)}
 							onChange={(e) => save.mutate({ require_passkey: e.target.checked })}
 						/>
-						<span className="text-base-content">
-							<b>Passkey obligatoire</b>
-							<span className="block text-sm text-base-content/60">
-								Chaque membre doit créer une passkey (empreinte) à sa prochaine connexion ; ensuite son mot de passe ne suffit plus. Téléphone
-								perdu : « Réinit. passkeys » dans Membres.
-								{me.passkeys === 0 && ' Ajoute d’abord une passkey à ton propre compte.'}
+						<span>
+							<b className="text-lg">Empreinte obligatoire</b>
+							<span className="block text-base-content/70">
+								Chaque personne active son empreinte à sa prochaine connexion. Ensuite, le mot de passe ne suffit plus. Si quelqu’un perd son
+								téléphone : Membres, « Effacer l’empreinte ».
+								{me.passkeys === 0 && ' Active d’abord la tienne dans ton compte.'}
 							</span>
 						</span>
 					</label>
-					<p className="text-xs text-base-content/60">
-						Secours si tu perds toutes tes passkeys : <code>ssh -p 2222 root@127.0.0.1 pct exec 116 -- docker exec home-app-1 home-hub reset-passkeys gregoire</code>
+					<p className="text-sm text-base-content/65">
+						Si tu perds toi-même tous tes appareils, lance sur le serveur : <code className="break-words">docker compose exec app home-hub reset-passkeys {me.username}</code>
 					</p>
 				</div>
-			</div>
-
-			<div className="card bg-base-100 border border-base-300">
-				<div className="card-body p-4 gap-2">
-					<h3 className="font-semibold">Accès du groupe étendu (entourage)</h3>
-					<p className="text-sm text-base-content/60">La famille a accès à tout. Coche ce que l'entourage peut voir et utiliser :</p>
-					{q.data.features.map((f) => (
-						<label key={f} className="label cursor-pointer gap-3">
-							<input type="checkbox" className="checkbox checkbox-sm" checked={ext.includes(f)} disabled={save.isPending} onChange={() => toggleFeature(f)} />
-							<span className="text-base-content">{FEATURE_LABELS[f] ?? f}</span>
-						</label>
-					))}
-				</div>
-			</div>
-
+			</section>
 			<form
 				className="card bg-base-100 border border-base-300"
 				onSubmit={(e) => {
@@ -618,13 +470,10 @@ function SettingsTab() {
 				}}
 			>
 				<div className="card-body p-4">
-					<Field
-						label="URL de l'API IoT (piscine, capteurs)"
-						hint={`Vide = valeur de la variable IOT_API_URL (${q.data.env.iot_api_url ?? 'non définie'}). Projet : modules/iot.`}
-					>
-						<input className="input w-full font-mono" value={value} onChange={(e) => setIot(e.target.value)} placeholder="https://iot-api.linv.dev/" />
+					<Field label="Adresse du service de la piscine" hint={`Laisse vide sans piscine connectée, ou pour garder IOT_API_URL (${q.data.env.iot_api_url ?? 'non définie'}).`}>
+						<input className="input w-full font-mono" value={iot ?? q.data.settings.iot_api_url ?? ''} onChange={(e) => setIot(e.target.value)} placeholder="https://iot.example.com/" />
 					</Field>
-					<button className="btn btn-primary self-start mt-2" disabled={save.isPending}>
+					<button className="btn btn-primary self-start mt-2" disabled={save.isPending || iot === null}>
 						Enregistrer
 					</button>
 				</div>

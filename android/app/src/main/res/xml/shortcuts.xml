@@ -3,32 +3,32 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="car"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_summer"
         android:shortcutShortLabel="@string/shortcut_car">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://home.linv.dev/cars"
-            android:targetClass="dev.linv.home.MainActivity"
+            android:targetClass="dev.linv.home.HubActivity"
             android:targetPackage="dev.linv.home" />
     </shortcut>
     <shortcut
         android:shortcutId="issue"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_summer"
         android:shortcutShortLabel="@string/shortcut_issue">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://home.linv.dev/issues?new=1"
-            android:targetClass="dev.linv.home.MainActivity"
+            android:targetClass="dev.linv.home.HubActivity"
             android:targetPackage="dev.linv.home" />
     </shortcut>
     <shortcut
         android:shortcutId="shopping"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_summer"
         android:shortcutShortLabel="@string/shortcut_shopping">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://home.linv.dev/shopping"
-            android:targetClass="dev.linv.home.MainActivity"
+            android:targetClass="dev.linv.home.HubActivity"
             android:targetPackage="dev.linv.home" />
     </shortcut>
 </shortcuts>

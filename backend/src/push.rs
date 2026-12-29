@@ -14,18 +14,19 @@ use web_push_native::{
     p256::PublicKey,
 };
 
-use crate::{perms, state::AppState, util::now};
+use crate::{net, perms, state::AppState, util::now};
 
 /// Événements notifiables (clé, libellé, section requise pour l'entourage).
 pub const EVENTS: &[(&str, &str, &str)] = &[
     // Une alerte de la maison concerne aussi l'entourage sans accès aux commandes domotiques.
     ("iot_alert", "Alertes des appareils connectés", ""),
-    ("issue_new", "Nouveau signalement", "issues"),
-    ("issue_assigned", "Un signalement m'est assigné", "issues"),
-    ("issue_resolved", "Mon signalement est réglé", "issues"),
+    ("chat", "Messages du salon", "chat"),
+    ("issue_new", "Nouveau souci", "issues"),
+    ("issue_assigned", "On me confie un souci", "issues"),
+    ("issue_resolved", "Mon souci est réglé", "issues"),
     (
         "car_conflict",
-        "Conflits et changements de réservation",
+        "Changements sur mes réservations",
         "cars",
     ),
     (
@@ -136,11 +137,9 @@ async fn notify_now(
         .find(|(k, _, _)| *k == event)
         .map(|(_, _, f)| *f)
         .unwrap_or("");
-    let extended_ok = feature.is_empty() || perms::extended_features(s)
-        .await
-        .map_err(|e| anyhow::anyhow!(e.message))?
-        .iter()
-        .any(|f| f == feature);
+    let open = |group: &'static str| async move { perms::features_for(s, group).await.map_err(|e| anyhow::anyhow!(e.message)) };
+    let family_ok = event_available(feature, &open("family").await?);
+    let extended_ok = event_available(feature, &open("extended").await?);
     let body = payload_bytes(event, payload)?;
     for uid in user_ids {
         let row: Option<(String, Option<bool>)> = sqlx::query_as(
@@ -154,7 +153,7 @@ async fn notify_now(
         let Some((group, enabled)) = row else {
             continue;
         };
-        if enabled == Some(false) || (group == "extended" && !extended_ok) {
+        if enabled == Some(false) || !(if group == "extended" { extended_ok } else { family_ok }) {
             continue;
         }
         let subs: Vec<Sub> = sqlx::query_as(
@@ -190,6 +189,7 @@ async fn send_one(s: &AppState, sub: &Sub, body: &[u8], urgent: bool) {
             PublicKey::from_sec1_bytes(&URL_SAFE_NO_PAD.decode(sub.p256dh.trim_end_matches('='))?)?;
         let auth_bytes = URL_SAFE_NO_PAD.decode(sub.auth.trim_end_matches('='))?;
         anyhow::ensure!(auth_bytes.len() == 16, "clé auth invalide");
+        anyhow::ensure!(net::is_push_server(&sub.endpoint.parse()?), "serveur de push inconnu");
         let builder = WebPushBuilder::new(
             sub.endpoint.parse()?,
             ua_public,
@@ -207,7 +207,7 @@ async fn send_one(s: &AppState, sub: &Sub, body: &[u8], urgent: bool) {
         .map_err(|e| anyhow::anyhow!("{e}"))?;
         let (parts, body) = req.into_parts();
         let mut rb = s
-            .http
+            .outside
             .post(parts.uri.to_string())
             .body(body);
         for (k, v) in parts.headers.iter() {
@@ -216,7 +216,8 @@ async fn send_one(s: &AppState, sub: &Sub, body: &[u8], urgent: bool) {
         // « normal » attend que le téléphone sorte de veille, parfois des heures : un rappel ou un retard de
         // voiture arriverait trop tard. Chaque message affiche une notification, « high » est donc permis.
         rb = rb.header("Urgency", "high");
-        Ok(rb.send().await?.status())
+        // Without the address: whoever has it can wake up the phone.
+        Ok(rb.send().await.map_err(reqwest::Error::without_url)?.status())
     }
     .await;
     match result {
@@ -251,6 +252,25 @@ pub fn notify_direct(s: &AppState, user_id: String, payload: Payload) {
             "SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
         )
         .bind(&user_id)
+        .fetch_all(&s.db)
+        .await
+        .unwrap_or_default();
+        for sub in subs {
+            send_one(&s, &sub, &body, false).await;
+        }
+    });
+}
+
+/// Straight to the member's other devices, whatever their preferences: something changed in their account.
+pub fn notify_others(s: &AppState, user_id: String, except_session: Option<String>, payload: Payload) {
+    let s = s.clone();
+    tokio::spawn(async move {
+        let Ok(body) = serde_json::to_vec(&payload) else { return };
+        let subs: Vec<Sub> = sqlx::query_as(
+            "SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ? AND session IS NOT ?",
+        )
+        .bind(&user_id)
+        .bind(except_session)
         .fetch_all(&s.db)
         .await
         .unwrap_or_default();

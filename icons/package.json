@@ -1,0 +1,6 @@
+{
+	"private": true,
+	"type": "module",
+	"scripts": { "build": "bun build.mjs" },
+	"devDependencies": { "sharp": "^0.35.0" }
+}

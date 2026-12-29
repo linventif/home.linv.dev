@@ -40,7 +40,7 @@ object Notifications {
         val urgent = data.optBoolean("requireInteraction")
         val body = data.optString("body")
         val tag = data.optString("tag").ifEmpty { System.currentTimeMillis().toString() }
-        val open = Intent(context, MainActivity::class.java)
+        val open = Intent(context, HubActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .setData(Hub.page(data.optString("url", "/")).toUri())
         post(

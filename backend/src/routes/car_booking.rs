@@ -112,6 +112,13 @@ pub(super) struct ReserveInput {
     details: Details,
 }
 
+/// Cancelling someone else's booking has to be confirmed: the client asks again with `?replace=true`.
+#[derive(Deserialize, Default)]
+pub(super) struct Replace {
+    #[serde(default)]
+    replace: bool,
+}
+
 enum Request {
     Reserve(ReserveInput),
     Take(TakeInput),
@@ -144,16 +151,16 @@ fn dispatch(s: &AppState, notices: Vec<Notice>) {
     }
 }
 
-pub(super) async fn take_car(State(s): State<AppState>, u: CurrentUser, Path(car_id): Path<String>, Json(b): Json<TakeInput>) -> AppResult<Json<Trip>> {
-    let (id, notices) = book(&s.db, &u, &car_id, Request::Take(b), s.config.timezone).await?;
+pub(super) async fn take_car(State(s): State<AppState>, u: CurrentUser, Path(car_id): Path<String>, Query(q): Query<Replace>, Json(b): Json<TakeInput>) -> AppResult<Json<Trip>> {
+    let (id, notices) = book(&s.db, &u, &car_id, Request::Take(b), q.replace, s.config.timezone).await?;
     dispatch(&s, notices);
     let trip = fetch_trip(&s, &id).await?;
     log_activity(&s.db, Some(&u.id), "car", &format!("a pris la {} pour {}", trip.car_name, trip.reason.as_deref().unwrap_or("un trajet")), Some(&id)).await;
     Ok(Json(trip))
 }
 
-pub(super) async fn reserve_car(State(s): State<AppState>, u: CurrentUser, Path(car_id): Path<String>, Json(b): Json<ReserveInput>) -> AppResult<Json<Trip>> {
-    let (id, notices) = book(&s.db, &u, &car_id, Request::Reserve(b), s.config.timezone).await?;
+pub(super) async fn reserve_car(State(s): State<AppState>, u: CurrentUser, Path(car_id): Path<String>, Query(q): Query<Replace>, Json(b): Json<ReserveInput>) -> AppResult<Json<Trip>> {
+    let (id, notices) = book(&s.db, &u, &car_id, Request::Reserve(b), q.replace, s.config.timezone).await?;
     dispatch(&s, notices);
     let trip = fetch_trip(&s, &id).await?;
     let when = trip.start_at.with_timezone(&s.config.timezone).format("%d/%m à %Hh%M");
@@ -161,8 +168,8 @@ pub(super) async fn reserve_car(State(s): State<AppState>, u: CurrentUser, Path(
     Ok(Json(trip))
 }
 
-pub(super) async fn start_trip(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>) -> AppResult<Json<Trip>> {
-    let (id, notices) = book(&s.db, &u, "", Request::Start(id), s.config.timezone).await?;
+pub(super) async fn start_trip(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>, Query(q): Query<Replace>) -> AppResult<Json<Trip>> {
+    let (id, notices) = book(&s.db, &u, "", Request::Start(id), q.replace, s.config.timezone).await?;
     dispatch(&s, notices);
     let trip = fetch_trip(&s, &id).await?;
     log_activity(&s.db, Some(&u.id), "car", &format!("a pris la {}", trip.car_name), Some(&id)).await;
@@ -195,6 +202,13 @@ fn blocked(reason: &Reason, existing: &Trip) -> AppError {
         decision(reason, existing)))
 }
 
+/// Names whoever would lose their booking, and when.
+fn must_confirm(car: &str, others: &[&Trip], tz: chrono_tz::Tz) -> AppError {
+    let list: Vec<String> = others.iter().map(|trip| format!("{} a réservé la {car} le {} pour {}.", trip.user_name,
+        trip.start_at.with_timezone(&tz).format("%d/%m à %Hh%M"), trip.reason.as_deref().unwrap_or("un trajet"))).collect();
+    AppError::conflict(format!("{} Ta demande passe avant : cette réservation sera annulée, avec une notification.", list.join(" "))).with_code("confirm_replace")
+}
+
 async fn conflicts(conn: &mut SqliteConnection, car_id: &str, start: DateTime<Utc>, end: DateTime<Utc>, except: &str, at: DateTime<Utc>) -> AppResult<Vec<Trip>> {
     // Un retour prévu dépassé ou absent reste ouvert jusqu'au retour réel.
     Ok(sqlx::query_as(concat!(trip_select!(), " WHERE t.car_id = ? AND t.id != ? AND t.status IN ('planned', 'ongoing')
@@ -203,7 +217,7 @@ async fn conflicts(conn: &mut SqliteConnection, car_id: &str, start: DateTime<Ut
         .bind(car_id).bind(except).bind(end).bind(start).bind(at).fetch_all(conn).await?)
 }
 
-async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, tz: chrono_tz::Tz) -> AppResult<(String, Vec<Notice>)> {
+async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, replace: bool, tz: chrono_tz::Tz) -> AppResult<(String, Vec<Notice>)> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let at = now();
     let mut reuse: Option<Trip> = None;
@@ -238,6 +252,7 @@ async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, tz: chro
             (car_id, at, end, declared_end, details, km, true)
         }
     };
+    crate::util::check_dates([&start, &end])?;
     crate::ensure!(end - start <= Duration::days(60), "Trajet trop long (60 jours max)");
     let car: Car = sqlx::query_as("SELECT * FROM cars WHERE id = ?").bind(&car_id)
         .fetch_optional(&mut *tx).await?.ok_or_else(|| AppError::not_found("Voiture introuvable"))?;
@@ -254,6 +269,10 @@ async fn book(db: &Db, u: &CurrentUser, car_id: &str, request: Request, tz: chro
         if existing.user_id == u.id && !(start <= existing.start_at && existing.end_at.is_some_and(|end_at| end_at <= end)) {
             return Err(AppError::conflict("Tu as déjà une réservation qui chevauche ce trajet. Consulte-la ou annule-la avant de continuer."));
         }
+    }
+    let others: Vec<&Trip> = found.iter().filter(|existing| existing.user_id != u.id).collect();
+    if !replace && !others.is_empty() {
+        return Err(must_confirm(&car.name, &others, tz));
     }
     let status = if ongoing { "ongoing" } else { "planned" };
     if reuse.is_some() {
@@ -342,6 +361,21 @@ mod tests {
         Request::Reserve(ReserveInput { start_at: start, end_at: end, details: details(reason, transport) })
     }
 
+    #[tokio::test]
+    async fn replacing_someone_else_needs_a_confirmation() {
+        let db = database().await;
+        let start = now() + Duration::days(1);
+        let end = start + Duration::hours(2);
+        let (old, _) = book(&db, &actor("alice"), "byd", reserve(start, end, "sport", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let error = book(&db, &actor("bob"), "byd", reserve(start, end, "work", false), false, chrono_tz::Europe::Paris).await.unwrap_err();
+        assert_eq!((error.status, error.code), (StatusCode::CONFLICT, Some("confirm_replace")));
+        assert!(error.message.contains("alice"));
+        assert_eq!(row(&db, &old).await.status, "planned");
+        // Losing the arbitration is still a plain refusal, and one's own bookings need no confirmation.
+        assert_eq!(book(&db, &actor("bob"), "byd", reserve(start, end, "leisure", false), false, chrono_tz::Europe::Paris).await.unwrap_err().code, None);
+        assert!(book(&db, &actor("alice"), "byd", reserve(start, end, "work", false), false, chrono_tz::Europe::Paris).await.is_ok());
+    }
+
     async fn row(db: &Db, id: &str) -> Trip {
         sqlx::query_as(concat!(trip_select!(), " WHERE t.id = ?")).bind(id).fetch_one(db).await.unwrap()
     }
@@ -359,18 +393,18 @@ mod tests {
         for value in [json!({}), json!({ "reason_id": "missing" }), json!({ "reason_id": "other" }), json!({ "reason_id": "other", "reason": "  " })] {
             let details: Details = serde_json::from_value(value).unwrap();
             let input = Request::Reserve(ReserveInput { start_at: start, end_at: start + Duration::hours(1), details });
-            assert_eq!(book(&db, &actor("alice"), "byd", input, chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::BAD_REQUEST);
+            assert_eq!(book(&db, &actor("alice"), "byd", input, true, chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::BAD_REQUEST);
         }
         assert_eq!(count(&db).await, (0, 0));
         let input: ReserveInput = serde_json::from_value(json!({ "start_at": start, "end_at": start + Duration::hours(1), "reason_id": "sport", "priority": "high" })).unwrap();
-        let (id, _) = book(&db, &actor("alice"), "byd", Request::Reserve(input), chrono_tz::Europe::Paris).await.unwrap();
+        let (id, _) = book(&db, &actor("alice"), "byd", Request::Reserve(input), true, chrono_tz::Europe::Paris).await.unwrap();
         let trip = row(&db, &id).await;
         assert_eq!(trip.priority, "low");
         assert_eq!(trip.reason.as_deref(), Some("Sport"));
         let mut custom = details("other", false);
         custom.reason = Some("  Déposer un colis  ".into());
         let input = Request::Reserve(ReserveInput { start_at: start + Duration::hours(1), end_at: start + Duration::hours(2), details: custom });
-        let (id, _) = book(&db, &actor("alice"), "byd", input, chrono_tz::Europe::Paris).await.unwrap();
+        let (id, _) = book(&db, &actor("alice"), "byd", input, true, chrono_tz::Europe::Paris).await.unwrap();
         assert_eq!(row(&db, &id).await.reason.as_deref(), Some("Déposer un colis"));
     }
 
@@ -387,8 +421,8 @@ mod tests {
             let db = database().await;
             let start = now() + Duration::days(1);
             let end = start + Duration::hours(1);
-            let (old_id, _) = book(&db, &actor("alice"), "byd", reserve(start, end, old_reason, old_transport), chrono_tz::Europe::Paris).await.unwrap();
-            let result = book(&db, &actor("bob"), "byd", reserve(start, end, new_reason, new_transport), chrono_tz::Europe::Paris).await;
+            let (old_id, _) = book(&db, &actor("alice"), "byd", reserve(start, end, old_reason, old_transport), true, chrono_tz::Europe::Paris).await.unwrap();
+            let result = book(&db, &actor("bob"), "byd", reserve(start, end, new_reason, new_transport), true, chrono_tz::Europe::Paris).await;
             assert_eq!(result.is_ok(), should_win, "{old_reason}/{old_transport} vs {new_reason}/{new_transport}");
             if should_win {
                 let (new_id, notices) = result.unwrap();
@@ -412,9 +446,9 @@ mod tests {
     async fn a_single_blocking_conflict_leaves_all_reservations_and_notices_unchanged() {
         let db = database().await;
         let start = now() + Duration::days(1);
-        let (low, _) = book(&db, &actor("alice"), "byd", reserve(start, start + Duration::hours(1), "sport", false), chrono_tz::Europe::Paris).await.unwrap();
-        let (high, _) = book(&db, &actor("charlie"), "byd", reserve(start + Duration::hours(2), start + Duration::hours(3), "work", false), chrono_tz::Europe::Paris).await.unwrap();
-        let error = book(&db, &actor("bob"), "byd", reserve(start, start + Duration::hours(3), "shopping", true), chrono_tz::Europe::Paris).await.unwrap_err();
+        let (low, _) = book(&db, &actor("alice"), "byd", reserve(start, start + Duration::hours(1), "sport", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let (high, _) = book(&db, &actor("charlie"), "byd", reserve(start + Duration::hours(2), start + Duration::hours(3), "work", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let error = book(&db, &actor("bob"), "byd", reserve(start, start + Duration::hours(3), "shopping", true), true, chrono_tz::Europe::Paris).await.unwrap_err();
         assert_eq!(error.status, StatusCode::CONFLICT);
         assert_eq!(row(&db, &low).await.status, "planned");
         assert_eq!(row(&db, &high).await.status, "planned");
@@ -426,13 +460,13 @@ mod tests {
         let db = database().await;
         let start = now() + Duration::days(1);
         let end = start + Duration::hours(1);
-        let (old, _) = book(&db, &actor("alice"), "byd", reserve(start, end, "sport", false), chrono_tz::Europe::Paris).await.unwrap();
+        let (old, _) = book(&db, &actor("alice"), "byd", reserve(start, end, "sport", false), true, chrono_tz::Europe::Paris).await.unwrap();
         sqlx::raw_sql("CREATE TRIGGER refuse_car_notice BEFORE INSERT ON car_notifications BEGIN SELECT RAISE(ABORT, 'test rollback'); END;").execute(&db).await.unwrap();
-        assert!(book(&db, &actor("bob"), "byd", reserve(start, end, "work", false), chrono_tz::Europe::Paris).await.is_err());
+        assert!(book(&db, &actor("bob"), "byd", reserve(start, end, "work", false), true, chrono_tz::Europe::Paris).await.is_err());
         assert_eq!(row(&db, &old).await.status, "planned");
         assert_eq!(count(&db).await, (1, 0));
         sqlx::query("DROP TRIGGER refuse_car_notice").execute(&db).await.unwrap();
-        let (_, notices) = book(&db, &actor("bob"), "byd", reserve(start, end, "work", false), chrono_tz::Europe::Paris).await.unwrap();
+        let (_, notices) = book(&db, &actor("bob"), "byd", reserve(start, end, "work", false), true, chrono_tz::Europe::Paris).await.unwrap();
         assert_eq!(count(&db).await, (1, 1));
         let (uid, trip_id, title, body): (String, String, String, String) = sqlx::query_as("SELECT user_id, trip_id, title, body FROM car_notifications").fetch_one(&db).await.unwrap();
         assert_eq!(uid, "alice");
@@ -445,18 +479,18 @@ mod tests {
     async fn take_and_start_follow_priority_and_never_preempt_an_ongoing_trip() {
         let db = database().await;
         let at = now();
-        let (planned, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::minutes(30), at + Duration::hours(1), "sport", false), chrono_tz::Europe::Paris).await.unwrap();
-        let (taken, notices) = book(&db, &actor("bob"), "byd", Request::Take(TakeInput { until: Some(at + Duration::hours(2)), km_start: None, details: details("work", false) }), chrono_tz::Europe::Paris).await.unwrap();
+        let (planned, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::minutes(30), at + Duration::hours(1), "sport", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let (taken, notices) = book(&db, &actor("bob"), "byd", Request::Take(TakeInput { until: Some(at + Duration::hours(2)), km_start: None, details: details("work", false) }), true, chrono_tz::Europe::Paris).await.unwrap();
         assert_eq!(row(&db, &planned).await.status, "cancelled");
         assert_eq!(row(&db, &taken).await.status, "ongoing");
         assert_eq!(notices.len(), 1);
-        let error = book(&db, &actor("charlie"), "byd", Request::Take(TakeInput { until: Some(at + Duration::hours(1)), km_start: None, details: details("work", true) }), chrono_tz::Europe::Paris).await.unwrap_err();
+        let error = book(&db, &actor("charlie"), "byd", Request::Take(TakeInput { until: Some(at + Duration::hours(1)), km_start: None, details: details("work", true) }), true, chrono_tz::Europe::Paris).await.unwrap_err();
         assert_eq!(error.status, StatusCode::CONFLICT);
         assert!(error.message.contains("en cours"));
         assert_eq!(row(&db, &taken).await.status, "ongoing");
         // Le trajet en cours se termine avant cette réservation : elle reste possible.
-        let (future, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::hours(3), at + Duration::hours(4), "work", true), chrono_tz::Europe::Paris).await.unwrap();
-        let error = book(&db, &actor("alice"), "", Request::Start(future.clone()), chrono_tz::Europe::Paris).await.unwrap_err();
+        let (future, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::hours(3), at + Duration::hours(4), "work", true), true, chrono_tz::Europe::Paris).await.unwrap();
+        let error = book(&db, &actor("alice"), "", Request::Start(future.clone()), true, chrono_tz::Europe::Paris).await.unwrap_err();
         assert_eq!(error.status, StatusCode::CONFLICT);
         assert_eq!(row(&db, &future).await.status, "planned");
     }
@@ -465,9 +499,9 @@ mod tests {
     async fn starting_early_arbitrates_the_whole_new_interval_and_reuses_the_reservation() {
         let db = database().await;
         let at = now();
-        let (early, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::minutes(30), at + Duration::hours(1), "sport", false), chrono_tz::Europe::Paris).await.unwrap();
-        let (later, _) = book(&db, &actor("bob"), "byd", reserve(at + Duration::hours(2), at + Duration::hours(3), "work", false), chrono_tz::Europe::Paris).await.unwrap();
-        let (started, notices) = book(&db, &actor("bob"), "", Request::Start(later.clone()), chrono_tz::Europe::Paris).await.unwrap();
+        let (early, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::minutes(30), at + Duration::hours(1), "sport", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let (later, _) = book(&db, &actor("bob"), "byd", reserve(at + Duration::hours(2), at + Duration::hours(3), "work", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let (started, notices) = book(&db, &actor("bob"), "", Request::Start(later.clone()), true, chrono_tz::Europe::Paris).await.unwrap();
         assert_eq!(started, later);
         assert_eq!(row(&db, &started).await.status, "ongoing");
         assert_eq!(row(&db, &early).await.status, "cancelled");
@@ -477,16 +511,16 @@ mod tests {
     #[tokio::test]
     async fn taking_without_a_return_time_does_not_invent_one_and_preserves_a_reused_booking_time() {
         let db = database().await;
-        let (id, _) = book(&db, &actor("alice"), "byd", Request::Take(TakeInput { until: None, km_start: None, details: details("work", false) }), chrono_tz::Europe::Paris).await.unwrap();
+        let (id, _) = book(&db, &actor("alice"), "byd", Request::Take(TakeInput { until: None, km_start: None, details: details("work", false) }), true, chrono_tz::Europe::Paris).await.unwrap();
         assert!(row(&db, &id).await.end_at.is_none());
         let tomorrow = now() + Duration::days(1);
-        assert_eq!(book(&db, &actor("bob"), "byd", reserve(tomorrow, tomorrow + Duration::hours(1), "work", true), chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::CONFLICT);
+        assert_eq!(book(&db, &actor("bob"), "byd", reserve(tomorrow, tomorrow + Duration::hours(1), "work", true), true, chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::CONFLICT);
 
         let db = database().await;
         let at = now();
         let end = at + Duration::hours(1);
-        let (reserved, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::minutes(15), end, "work", false), chrono_tz::Europe::Paris).await.unwrap();
-        let (taken, _) = book(&db, &actor("alice"), "byd", Request::Take(TakeInput { until: None, km_start: None, details: details("work", false) }), chrono_tz::Europe::Paris).await.unwrap();
+        let (reserved, _) = book(&db, &actor("alice"), "byd", reserve(at + Duration::minutes(15), end, "work", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let (taken, _) = book(&db, &actor("alice"), "byd", Request::Take(TakeInput { until: None, km_start: None, details: details("work", false) }), true, chrono_tz::Europe::Paris).await.unwrap();
         assert_eq!(reserved, taken);
         assert_eq!(row(&db, &taken).await.end_at, Some(end));
     }
@@ -496,11 +530,11 @@ mod tests {
         let db = database().await;
         let start = now() + Duration::minutes(10);
         let end = start + Duration::hours(1);
-        let (winner, _) = book(&db, &actor("alice"), "byd", reserve(start, end, "work", false), chrono_tz::Europe::Paris).await.unwrap();
+        let (winner, _) = book(&db, &actor("alice"), "byd", reserve(start, end, "work", false), true, chrono_tz::Europe::Paris).await.unwrap();
         let request: ReserveInput = serde_json::from_value(json!({ "start_at": start, "end_at": end, "reason_id": "sport", "force": true })).unwrap();
-        assert_eq!(book(&db, &actor("bob"), "byd", Request::Reserve(request), chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::CONFLICT);
+        assert_eq!(book(&db, &actor("bob"), "byd", Request::Reserve(request), true, chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::CONFLICT);
         let request: TakeInput = serde_json::from_value(json!({ "until": end, "reason_id": "sport", "force": true })).unwrap();
-        assert_eq!(book(&db, &actor("bob"), "byd", Request::Take(request), chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::CONFLICT);
+        assert_eq!(book(&db, &actor("bob"), "byd", Request::Take(request), true, chrono_tz::Europe::Paris).await.unwrap_err().status, StatusCode::CONFLICT);
         assert_eq!(row(&db, &winner).await.status, "planned");
         assert_eq!(count(&db).await, (1, 0));
     }
@@ -509,8 +543,8 @@ mod tests {
     async fn changing_a_motive_updates_future_priorities_but_preserves_history() {
         let db = database().await;
         let start = now() + Duration::days(1);
-        let (planned, _) = book(&db, &actor("alice"), "byd", reserve(start, start + Duration::hours(1), "sport", false), chrono_tz::Europe::Paris).await.unwrap();
-        let (historical, _) = book(&db, &actor("alice"), "byd", reserve(start + Duration::hours(2), start + Duration::hours(3), "sport", false), chrono_tz::Europe::Paris).await.unwrap();
+        let (planned, _) = book(&db, &actor("alice"), "byd", reserve(start, start + Duration::hours(1), "sport", false), true, chrono_tz::Europe::Paris).await.unwrap();
+        let (historical, _) = book(&db, &actor("alice"), "byd", reserve(start + Duration::hours(2), start + Duration::hours(3), "sport", false), true, chrono_tz::Europe::Paris).await.unwrap();
         sqlx::query("UPDATE car_trips SET status = 'done' WHERE id = ?").bind(&historical).execute(&db).await.unwrap();
         change_reason(&db, "sport", ReasonInput { label: Some("Entraînement".into()), priority: Some("high".into()) }).await.unwrap();
         let next = row(&db, &planned).await;
@@ -537,8 +571,8 @@ mod tests {
         let alice = actor("alice");
         let bob = actor("bob");
         let (a, b) = tokio::join!(
-            book(&db, &alice, "byd", reserve(start, end, "work", false), chrono_tz::Europe::Paris),
-            book(&db, &bob, "byd", reserve(start, end, "work", false), chrono_tz::Europe::Paris),
+            book(&db, &alice, "byd", reserve(start, end, "work", false), true, chrono_tz::Europe::Paris),
+            book(&db, &bob, "byd", reserve(start, end, "work", false), true, chrono_tz::Europe::Paris),
         );
         assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
         assert_eq!(count(&db).await, (1, 0));
@@ -562,8 +596,8 @@ mod tests {
         assert_eq!(old.priority, "normal");
         assert!(!old.public_transport_impossible);
         assert_eq!(old.destination.as_deref(), Some("Ancienne destination"));
-        assert!(book(&db, &actor("alice"), "", Request::Start("legacy".into()), chrono_tz::Europe::Paris).await.is_err());
-        let (id, _) = book(&db, &actor("alice"), "byd", Request::Take(TakeInput { until: Some(old.end_at.unwrap()), km_start: None, details: details("work", false) }), chrono_tz::Europe::Paris).await.unwrap();
+        assert!(book(&db, &actor("alice"), "", Request::Start("legacy".into()), true, chrono_tz::Europe::Paris).await.is_err());
+        let (id, _) = book(&db, &actor("alice"), "byd", Request::Take(TakeInput { until: Some(old.end_at.unwrap()), km_start: None, details: details("work", false) }), true, chrono_tz::Europe::Paris).await.unwrap();
         assert_eq!(id, "legacy");
         assert_eq!(row(&db, &id).await.reason.as_deref(), Some("Travail"));
     }

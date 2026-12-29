@@ -1,19 +1,22 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Copy, Fingerprint, KeyRound, LayoutDashboard, Lock, LogOut, MonitorSmartphone, Plug, Trash2 } from 'lucide-react';
-import { del, errorMessage, get, patch, post } from '../lib/api';
-import { COLORS, ago } from '../lib/format';
-import { useAction, useMe } from '../lib/hooks';
+import { useQuery } from '@tanstack/react-query';
+import { CalendarDays, Copy, Fingerprint, KeyRound, LayoutDashboard, Lock, LogOut, MonitorSmartphone, Plug, Smile, Trash2 } from 'lucide-react';
+import { useConfirm } from '../components/confirm';
+import { del, get, patch, post } from '../lib/api';
+import { ago } from '../lib/format';
+import { useAction, useLogout, useMe } from '../lib/hooks';
 import { deviceName, passkeysSupported, registerPasskey } from '../lib/passkey';
 import { CalendarsModal } from '../components/CalendarsModal';
-import { ProfilePhotoActions } from '../components/ProfilePhotoActions';
+import { MyFace } from '../components/MyFace';
 import { PushPreferences } from '../components/PushPreferences';
 import { InstallPrompt } from '../components/InstallPrompt';
 import { useToast } from '../components/toast';
-import { Avatar, ColorPicker, Field, Modal, PageHeader } from '../components/ui';
+import { IconChoice } from '../components/IconChoice';
+import { ThemeChoice } from '../components/ThemeChoice';
+import { Avatar, Field, Modal, More, PageHeader } from '../components/ui';
+import { useVerified, type WithVerify } from '../components/verified';
 import { nativeVersion } from '../lib/native';
-import { disablePush } from '../lib/push';
 
 interface PasskeyInfo {
 	id: string;
@@ -37,7 +40,7 @@ interface TokenInfo {
 	last_used_at: string | null;
 }
 
-const METHOD: Record<string, string> = { password: 'mot de passe', email: 'code e-mail', passkey: 'passkey' };
+const METHOD: Record<string, string> = { password: 'mot de passe', email: 'code e-mail', passkey: 'empreinte' };
 
 function shortUa(ua: string | null): string {
 	if (!ua) return 'Appareil inconnu';
@@ -47,47 +50,39 @@ function shortUa(ua: string | null): string {
 }
 
 export default function Profile() {
+	const ask = useConfirm();
 	const me = useMe().data!;
-	const qc = useQueryClient();
-	const toast = useToast();
 	const [name, setName] = useState(me.name);
 	const [calendars, setCalendars] = useState(false);
 	const [pwOpen, setPwOpen] = useState(false);
+	const [face, setFace] = useState(false);
 
 	const passkeys = useQuery({ queryKey: ['passkeys'], queryFn: () => get<PasskeyInfo[]>('/account/passkeys') });
 	const sessions = useQuery({ queryKey: ['sessions'], queryFn: () => get<SessionInfo[]>('/account/sessions') });
 
-	const saveProfile = useAction((body: { name?: string; color?: string; lock_minutes?: number }) => patch('/account', body), {
+	const { verified, dialog } = useVerified();
+	const saveProfile = useAction((body: { name?: string; lock_minutes?: number }) => verified(() => patch('/account', body)), {
 		invalidate: [['me'], ['users']],
 		success: 'Profil mis à jour',
 	});
-	const addPasskey = useAction(() => registerPasskey(deviceName()), {
+	const addPasskey = useAction(() => verified(() => registerPasskey(deviceName())), {
 		invalidate: [['passkeys'], ['me']],
-		success: 'Passkey ajoutée : tu pourras te connecter avec ton empreinte / ton code',
+		success: 'C’est fait : ton empreinte suffit pour te connecter',
 	});
-	const removePasskey = useAction((id: string) => del(`/account/passkeys/${id}`), { invalidate: [['passkeys'], ['me']], success: 'Passkey supprimée' });
+	const removePasskey = useAction((id: string) => verified(() => del(`/account/passkeys/${id}`)), { invalidate: [['passkeys'], ['me']], success: 'Empreinte supprimée' });
 	const revokeOthers = useAction(() => del('/account/sessions/others'), { invalidate: [['sessions']], success: 'Autres appareils déconnectés' });
 
-	const logout = async () => {
-		try {
-			await disablePush();
-			await post('/auth/logout');
-		} catch (e) {
-			toast(errorMessage(e), 'error');
-			return;
-		}
-		qc.clear();
-		qc.setQueryData(['me'], null);
-	};
+	const logout = useLogout();
 
 	return (
 		<div className="flex flex-col gap-5">
-			<PageHeader title="Mon profil" />
+			<PageHeader title="Mon compte" />
+			<Modal open={face} onClose={() => setFace(false)} title="Ma tête"><MyFace /></Modal>
 
 			<div className="card bg-base-100 border border-base-300">
 				<div className="card-body p-4 gap-3">
 					<div className="flex items-center gap-4">
-						<Avatar name={me.name} color={me.color} size="lg" userId={me.id} avatarAt={me.avatar_at} />
+						<Avatar name={me.name} color={me.color} size="lg" userId={me.id} avatarAt={me.avatar_at} face={me.face} />
 						<div className="min-w-0">
 							<div className="font-semibold text-lg">{me.name}</div>
 							<div className="text-sm text-base-content/60 truncate">
@@ -96,12 +91,12 @@ export default function Profile() {
 							</div>
 							<div className="flex gap-1 mt-1">
 								{me.role === 'admin' && <span className="badge badge-primary badge-sm">Admin</span>}
-								<span className="badge badge-ghost badge-sm">{me.group === 'family' ? 'Famille' : 'Entourage'}</span>
+								<span className="badge badge-ghost badge-sm">{me.group === 'family' ? 'De la maison' : 'Entourage'}</span>
 								{me.relation && <span className="badge badge-ghost badge-sm">{me.relation}</span>}
 							</div>
 						</div>
 					</div>
-					<ProfilePhotoActions hasPhoto={!!me.avatar_at} />
+					<button className="btn btn-lg" onClick={() => setFace(true)}><Smile size={20} /> Changer ma tête</button>
 					<form
 						className="join w-full"
 						onSubmit={(e) => {
@@ -114,9 +109,16 @@ export default function Profile() {
 							Renommer
 						</button>
 					</form>
-					<ColorPicker value={me.color} onChange={(color) => saveProfile.mutate({ color })} colors={COLORS} />
 				</div>
 			</div>
+
+			<section className="card bg-base-100 border border-base-300">
+				<div className="card-body p-4 gap-3">
+					<h2 className="font-bold text-xl">À ton goût</h2>
+					<ThemeChoice />
+					<IconChoice />
+				</div>
+			</section>
 
 			<InstallPrompt />
 
@@ -124,7 +126,7 @@ export default function Profile() {
 
 			<section className="card bg-base-100 border border-base-300">
 				<div className="card-body p-4 gap-3">
-					<h2 className="font-semibold flex items-center gap-2">
+					<h2 className="font-bold text-xl flex items-center gap-2">
 						<Fingerprint size={18} /> Connexion
 					</h2>
 					<ul className="flex flex-col gap-2">
@@ -140,7 +142,7 @@ export default function Profile() {
 								</div>
 								<button
 									className="btn btn-ghost btn-sm btn-circle text-error"
-									onClick={() => confirm(`Supprimer la passkey « ${p.name} » ?`) && removePasskey.mutate(p.id)}
+									onClick={() => ask(`Supprimer l’empreinte « ${p.name} » ? Cet appareil te demandera ton mot de passe.`, () => removePasskey.mutate(p.id))}
 									aria-label="Supprimer"
 								>
 									<Trash2 size={16} />
@@ -151,7 +153,7 @@ export default function Profile() {
 					<div className="flex flex-wrap gap-2">
 						{passkeysSupported() && (
 							<button className="btn btn-primary btn-sm" onClick={() => addPasskey.mutate()} disabled={addPasskey.isPending}>
-								{addPasskey.isPending ? <span className="loading loading-spinner loading-sm" /> : <Fingerprint size={16} />} Ajouter une passkey
+								{addPasskey.isPending ? <span className="loading loading-spinner loading-sm" /> : <Fingerprint size={16} />} Activer l’empreinte ici
 							</button>
 						)}
 						<button className="btn btn-sm" onClick={() => setPwOpen(true)}>
@@ -159,7 +161,7 @@ export default function Profile() {
 						</button>
 					</div>
 					<p className="text-xs text-base-content/60">
-						Une passkey permet de te connecter avec l'empreinte ou le code de ton téléphone, sans rien taper.
+						Tu te connectes avec l’empreinte ou le code de ton téléphone, sans rien taper.
 					</p>
 					<div className="divider my-0" />
 					<div className="flex items-center justify-between gap-3">
@@ -168,7 +170,7 @@ export default function Profile() {
 								<Lock size={16} /> Verrouiller l'appli
 							</div>
 							<div className="text-xs text-base-content/60">
-								{me.passkeys > 0 ? 'Empreinte demandée après une période sans utiliser l’appli.' : 'Ajoute une passkey pour activer le verrou.'}
+								{me.passkeys > 0 ? 'Empreinte demandée après une période sans utiliser l’appli.' : 'Active d’abord ton empreinte.'}
 							</div>
 						</div>
 						<select
@@ -188,14 +190,29 @@ export default function Profile() {
 				</div>
 			</section>
 
+			<div className="grid gap-2 sm:grid-cols-2">
+				<button className="btn justify-start" onClick={() => setCalendars(true)}>
+					<CalendarDays size={18} /> Relier un autre calendrier
+				</button>
+				{me.role === 'admin' && (
+					<Link to="/admin" className="btn justify-start">
+						<LayoutDashboard size={18} /> Réglages de la maison
+					</Link>
+				)}
+				<button className="btn btn-error btn-soft justify-start" onClick={logout}>
+					<LogOut size={18} /> Se déconnecter
+				</button>
+			</div>
+
+			<More label="Avancé">
 			<section className="card bg-base-100 border border-base-300">
 				<div className="card-body p-4 gap-3">
 					<div className="flex items-center justify-between">
-						<h2 className="font-semibold flex items-center gap-2">
+						<h2 className="font-bold text-xl flex items-center gap-2">
 							<MonitorSmartphone size={18} /> Appareils connectés
 						</h2>
 						{(sessions.data?.length ?? 0) > 1 && (
-							<button className="btn btn-ghost btn-xs" onClick={() => revokeOthers.mutate()}>
+							<button className="btn btn-ghost btn-xs" onClick={() => ask('Déconnecter tes autres appareils ? Il faudra t’y reconnecter. Tes accès pour la domotique sont coupés aussi.', () => revokeOthers.mutate())}>
 								Déconnecter les autres
 							</button>
 						)}
@@ -212,37 +229,25 @@ export default function Profile() {
 					</ul>
 				</div>
 			</section>
-
-			<div className="grid gap-2 sm:grid-cols-2">
-				<button className="btn justify-start" onClick={() => setCalendars(true)}>
-					<CalendarDays size={18} /> Mes calendriers & abonnement
-				</button>
-				<ApiTokens />
-				{me.role === 'admin' && (
-					<Link to="/admin" className="btn justify-start">
-						<LayoutDashboard size={18} /> Admin / debug
-					</Link>
-				)}
-				<button className="btn btn-error btn-soft justify-start" onClick={logout}>
-					<LogOut size={18} /> Se déconnecter
-				</button>
-			</div>
+				<div className="mt-2"><ApiTokens /></div>
+			</More>
 
 			{nativeVersion() && <p className="text-center text-xs text-base-content/50">Appli Android {nativeVersion()}, mise à jour automatique</p>}
 
 			{calendars && <CalendarsModal onClose={() => setCalendars(false)} />}
-			{pwOpen && <PasswordModal hasPassword={me.has_password} onClose={() => setPwOpen(false)} />}
+			{pwOpen && <PasswordModal hasPassword={me.has_password} withVerify={verified} onClose={() => setPwOpen(false)} />}
+			{dialog}
 		</div>
 	);
 }
 
-function PasswordModal({ hasPassword, onClose }: { hasPassword: boolean; onClose: () => void }) {
+function PasswordModal({ hasPassword, withVerify, onClose }: { hasPassword: boolean; withVerify: WithVerify; onClose: () => void }) {
 	const [current, setCurrent] = useState('');
 	const [next, setNext] = useState('');
 	const [confirmPw, setConfirmPw] = useState('');
-	const save = useAction(() => post('/account/password', { current: current || null, new: next }), {
-		invalidate: [['me'], ['sessions']],
-		success: 'Mot de passe enregistré (les autres appareils ont été déconnectés)',
+	const save = useAction(() => withVerify(() => post('/account/password', { current: current || null, new: next })), {
+		invalidate: [['me'], ['sessions'], ['tokens']],
+		success: 'C’est changé. Tes autres appareils sont déconnectés.',
 		onSuccess: onClose,
 	});
 	return (
@@ -277,12 +282,14 @@ function PasswordModal({ hasPassword, onClose }: { hasPassword: boolean; onClose
 
 /** Jetons d'API : pour la domotique (Home Assistant, ESP32, scripts…). */
 function ApiTokens() {
+	const ask = useConfirm();
 	const toast = useToast();
 	const [open, setOpen] = useState(false);
 	const [name, setName] = useState('');
 	const [created, setCreated] = useState<string | null>(null);
 	const tokens = useQuery({ queryKey: ['tokens'], queryFn: () => get<TokenInfo[]>('/account/tokens'), enabled: open });
-	const create = useAction(() => post<{ token: string }>('/account/tokens', { name }), {
+	const { verified, dialog } = useVerified();
+	const create = useAction(() => verified(() => post<{ token: string }>('/account/tokens', { name })), {
 		invalidate: [['tokens']],
 		onSuccess: (r) => {
 			setCreated(r.token);
@@ -293,7 +300,7 @@ function ApiTokens() {
 	return (
 		<>
 			<button className="btn justify-start" onClick={() => setOpen(true)}>
-				<Plug size={18} /> Jetons d'API (domotique)
+				<Plug size={18} /> Accès pour la domotique
 			</button>
 			<Modal
 				open={open}
@@ -301,10 +308,11 @@ function ApiTokens() {
 					setOpen(false);
 					setCreated(null);
 				}}
-				title="Jetons d'API"
+				title="Accès pour la domotique"
 			>
 				<p className="text-sm text-base-content/60 mb-3">
 					Pour qu'un script, Home Assistant ou un ESP32 utilise l'API du hub en ton nom : en-tête <code>Authorization: Bearer hub_…</code>.
+					Un accès inutilisé pendant 90 jours s’efface, et tous s’effacent quand tu changes ton mot de passe.
 				</p>
 				{created && (
 					<div className="alert alert-success alert-soft flex-col items-start mb-3">
@@ -329,7 +337,7 @@ function ApiTokens() {
 									{t.prefix}… · {t.last_used_at ? `utilisé ${ago(t.last_used_at)}` : 'jamais utilisé'}
 								</div>
 							</div>
-							<button className="btn btn-ghost btn-sm btn-circle text-error" onClick={() => confirm('Révoquer ce jeton ?') && remove.mutate(t.id)} aria-label="Révoquer">
+							<button className="btn btn-ghost btn-sm btn-circle text-error" onClick={() => ask('Révoquer ce jeton ?', () => remove.mutate(t.id))} aria-label="Révoquer">
 								<Trash2 size={16} />
 							</button>
 						</li>
@@ -348,6 +356,7 @@ function ApiTokens() {
 					</button>
 				</form>
 			</Modal>
+			{dialog}
 		</>
 	);
 }

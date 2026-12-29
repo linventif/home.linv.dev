@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useMe } from './lib/hooks';
 import { reconcilePushAccount } from './lib/push';
@@ -8,11 +8,13 @@ import { LockScreen, PasskeyRequired } from './components/SecurityGates';
 import Login from './pages/Login';
 import Home from './pages/Home';
 import Cars from './pages/Cars';
+import Chat from './pages/Chat';
 import Chores from './pages/Chores';
 import Rules from './pages/Rules';
 import CarDetail from './pages/CarDetail';
 import Agenda from './pages/Agenda';
 import Notes from './pages/Notes';
+import Notifications from './pages/Notifications';
 import Issues from './pages/Issues';
 import IssueDetail from './pages/IssueDetail';
 import House from './pages/House';
@@ -21,12 +23,14 @@ import Shopping from './pages/Shopping';
 import Share from './pages/Share';
 import Inventory from './pages/Inventory';
 import Vault from './pages/Vault';
+import Welcome, { needsWelcome } from './pages/Welcome';
 
 // L'admin (surtout utilisé sur PC) est chargé à part pour alléger l'appli mobile.
 const Admin = lazy(() => import('./pages/admin/Admin'));
 
 export default function App() {
 	const me = useMe();
+	const [, setWelcomed] = useState(0);
 	useEffect(() => {
 		if (me.isSuccess) void reconcilePushAccount(me.data?.id ?? null).catch(() => {});
 	}, [me.isSuccess, me.data?.id]);
@@ -40,6 +44,7 @@ export default function App() {
 	if (!me.data) return <Login />;
 	if (me.data.locked) return <LockScreen me={me.data} />;
 	if (me.data.must_add_passkey) return <PasskeyRequired me={me.data} />;
+	if (needsWelcome(me.data.id)) return <Welcome key={me.data.id} onDone={() => setWelcomed((n) => n + 1)} />;
 	const features = me.data.features;
 	// Section non ouverte au groupe de l'utilisateur (entourage) : retour à l'accueil.
 	const can = (feature: string, el: React.ReactElement) => (features.includes(feature) ? el : <Navigate to="/" replace />);
@@ -48,6 +53,8 @@ export default function App() {
 		<Routes>
 			<Route element={<Layout me={me.data} />}>
 				<Route index element={<Home />} />
+				<Route path="notifications" element={<Notifications />} />
+				<Route path="chat" element={can('chat', <Chat />)} />
 				<Route path="cars" element={can('cars', <Cars />)} />
 				<Route path="cars/:id" element={can('cars', <CarDetail />)} />
 				<Route path="agenda" element={can('agenda', <Agenda />)} />

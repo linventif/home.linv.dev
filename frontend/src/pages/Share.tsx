@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, ClipboardPaste, Copy, Download, FileText, Pin, PinOff, Send, Trash2, X } from 'lucide-react';
+import { useConfirm } from '../components/confirm';
 import { del, errorMessage, get, patch, post } from '../lib/api';
 import { ago, fileSize } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
@@ -117,7 +118,7 @@ export default function Share() {
 			<p className="text-sm text-base-content/60 -mt-2 mb-3">
 				Pour un mot de passe, un code ou un lien à garder, utilise plutôt le{' '}
 				<Link to="/vault" className="link link-primary">
-					Coffre
+					Codes
 				</Link>
 				.
 			</p>
@@ -196,6 +197,7 @@ export default function Share() {
 const INLINE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
 
 function ClipCard({ clip: c, onView }: { clip: Clip; onView: () => void }) {
+	const ask = useConfirm();
 	const me = useMe().data!;
 	const toast = useToast();
 	const pin = useAction(() => patch(`/clips/${c.id}`, { pinned: !c.pinned }), { invalidate: [KEY] });
@@ -249,7 +251,7 @@ function ClipCard({ clip: c, onView }: { clip: Clip; onView: () => void }) {
 						{c.pinned ? <PinOff size={14} /> : <Pin size={14} />}
 					</button>
 					{canDelete && (
-						<button className="btn btn-xs btn-ghost btn-circle text-error" onClick={() => confirm('Supprimer ?') && remove.mutate()} aria-label="Supprimer">
+						<button className="btn btn-xs btn-ghost btn-circle text-error" onClick={() => ask('Supprimer ?', () => remove.mutate())} aria-label="Supprimer">
 							<Trash2 size={14} />
 						</button>
 					)}

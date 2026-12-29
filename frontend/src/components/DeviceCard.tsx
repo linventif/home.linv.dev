@@ -5,6 +5,7 @@ import { get, post } from '../lib/api';
 import { COMMAND_STATUS, DEVICE_KINDS, ago, fmt } from '../lib/format';
 import { useAction } from '../lib/hooks';
 import type { Device, DeviceAction, DeviceCommand } from '../lib/types';
+import { useConfirm } from './confirm';
 import { ErrorBox, Loading } from './ui';
 
 /** Affiche l'état publié par l'appareil : objet plat → liste clé / valeur, sinon JSON. */
@@ -93,6 +94,7 @@ export function DeviceCard({ device: d }: { device: Device }) {
 		enabled: showLog,
 		refetchInterval: showLog ? 3000 : false,
 	});
+	const ask = useConfirm();
 	const run = useAction((a: DeviceAction) => post<DeviceCommand>(`/devices/${d.id}/actions/${a.key}`), {
 		invalidate: [['device-commands', d.id], ['devices'], ['activity']],
 		success: () => (d.online ? 'Commande envoyée' : "Commande en attente : l'appareil est hors ligne (expire dans 10 min)"),
@@ -128,7 +130,7 @@ export function DeviceCard({ device: d }: { device: Device }) {
 								key={a.key}
 								className="btn btn-sm btn-primary btn-soft"
 								disabled={run.isPending}
-								onClick={() => (!a.confirm || confirm(`${a.label} sur ${d.name} ?`)) && run.mutate(a)}
+								onClick={() => a.confirm ? ask(`${a.label} : ${d.name} ?`, () => run.mutate(a), { yes: `Oui, ${a.label.toLocaleLowerCase('fr-FR')}`, calm: true }) : run.mutate(a)}
 							>
 								<Zap size={14} /> {a.label}
 							</button>

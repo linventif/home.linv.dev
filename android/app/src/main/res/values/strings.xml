@@ -4,7 +4,7 @@
     <string name="asset_statements" translatable="false">[{\"include\": \"https://home.linv.dev/.well-known/assetlinks.json\"}]</string>
 
     <string name="shortcut_car">Prendre une voiture</string>
-    <string name="shortcut_issue">Signaler un problème</string>
+    <string name="shortcut_issue">Signaler un souci</string>
     <string name="shortcut_shopping">Liste de courses</string>
 
     <string name="offline">Impossible de joindre la maison.\nVérifie ta connexion, puis réessaie.</string>
@@ -15,7 +15,7 @@
     <string name="download_failed">Téléchargement impossible</string>
 
     <string name="channel_news">Nouvelles de la maison</string>
-    <string name="channel_news_info">Signalements, voitures, agenda, courses</string>
+    <string name="channel_news_info">Salon, voitures, agenda, soucis</string>
     <string name="channel_alerts">Alertes urgentes</string>
     <string name="channel_alerts_info">Appareils connectés : débordement, panne…</string>
     <string name="channel_updates">Mises à jour de l’appli</string>

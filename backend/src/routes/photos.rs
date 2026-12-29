@@ -176,7 +176,8 @@ async fn set_avatar(
 ) -> AppResult<StatusCode> {
     let bytes = read_jpeg(form).await?;
     save(&s, "avatars", &u.id, &bytes).await?;
-    sqlx::query("UPDATE users SET avatar_at = ? WHERE id = ?")
+    // The last choice wins: a new photo replaces the drawing.
+    sqlx::query("UPDATE users SET avatar_at = ?, face = NULL WHERE id = ?")
         .bind(now())
         .bind(&u.id)
         .execute(&s.db)

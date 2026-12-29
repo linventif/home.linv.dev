@@ -173,6 +173,7 @@ struct ChoreInput {
 fn date_input(value: &str) -> AppResult<NaiveDate> {
     let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| AppError::bad_request("Date invalide (AAAA-MM-JJ)"))?;
     crate::ensure!(value.len() == 10 && date.format("%Y-%m-%d").to_string() == value, "Date invalide (AAAA-MM-JJ)");
+    crate::util::check_dates([&date])?;
     Ok(date)
 }
 

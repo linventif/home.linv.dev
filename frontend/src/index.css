@@ -10,18 +10,19 @@
 	name: 'maison';
 	default: true;
 	color-scheme: light;
-	--color-base-100: oklch(99% 0.003 260);
-	--color-base-200: oklch(96.5% 0.006 260);
-	--color-base-300: oklch(92% 0.01 260);
-	--color-base-content: oklch(25% 0.03 265);
-	--color-primary: oklch(51% 0.23 277);
-	--color-primary-content: oklch(98% 0.01 277);
-	--color-secondary: oklch(65% 0.2 350);
-	--color-secondary-content: oklch(98% 0.01 350);
-	--color-accent: oklch(70% 0.14 182);
-	--color-accent-content: oklch(20% 0.04 182);
-	--color-neutral: oklch(30% 0.03 265);
-	--color-neutral-content: oklch(96% 0.01 265);
+	/* Plaster walls, brown ink, and the blue of the mailbox. */
+	--color-base-100: #fffdf9;
+	--color-base-200: #f8f1e5;
+	--color-base-300: #e6d9c4;
+	--color-base-content: #33241c;
+	--color-primary: #1b62bd;
+	--color-primary-content: #ffffff;
+	--color-secondary: #c93a20;
+	--color-secondary-content: #ffffff;
+	--color-accent: #2f7f72;
+	--color-accent-content: #ffffff;
+	--color-neutral: #4a3428;
+	--color-neutral-content: #fdf6ea;
 	--color-info: oklch(68% 0.15 237);
 	--color-success: oklch(68% 0.17 150);
 	--color-warning: oklch(80% 0.16 80);
@@ -40,18 +41,19 @@
 	name: 'maison-dark';
 	prefersdark: true;
 	color-scheme: dark;
-	--color-base-100: oklch(22% 0.02 265);
-	--color-base-200: oklch(18% 0.02 265);
-	--color-base-300: oklch(30% 0.025 265);
-	--color-base-content: oklch(93% 0.01 265);
-	--color-primary: oklch(66% 0.19 277);
-	--color-primary-content: oklch(15% 0.03 277);
-	--color-secondary: oklch(72% 0.17 350);
-	--color-secondary-content: oklch(15% 0.03 350);
-	--color-accent: oklch(75% 0.13 182);
-	--color-accent-content: oklch(18% 0.04 182);
-	--color-neutral: oklch(32% 0.03 265);
-	--color-neutral-content: oklch(93% 0.01 265);
+	/* The same house at night. */
+	--color-base-100: #20264a;
+	--color-base-200: #161b38;
+	--color-base-300: #3a4373;
+	--color-base-content: #f6efe3;
+	--color-primary: #8fbcff;
+	--color-primary-content: #10204a;
+	--color-secondary: #ff9a80;
+	--color-secondary-content: #3a140b;
+	--color-accent: #84d3c4;
+	--color-accent-content: #0d302a;
+	--color-neutral: #3a4373;
+	--color-neutral-content: #f6efe3;
 	--color-info: oklch(72% 0.14 237);
 	--color-success: oklch(72% 0.16 150);
 	--color-warning: oklch(82% 0.15 80);
@@ -72,9 +74,67 @@ body {
 	overscroll-behavior-y: none;
 }
 
-/* Laisse la place à la barre de navigation du bas + zone système Android/iOS. */
+/* Only the alphabets the app needs, to keep the offline copy small. */
+@font-face {
+	font-family: 'Baloo 2 Variable';
+	font-display: swap;
+	font-weight: 400 800;
+	src: url('@fontsource-variable/baloo-2/files/baloo-2-latin-wght-normal.woff2') format('woff2-variations');
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Baloo 2 Variable';
+	font-display: swap;
+	font-weight: 400 800;
+	src: url('@fontsource-variable/baloo-2/files/baloo-2-latin-ext-wght-normal.woff2') format('woff2-variations');
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@theme {
+	--font-display: 'Baloo 2 Variable', system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+	font-family: var(--font-display);
+	line-height: 1.2;
+}
+
+/* Height taken by the bottom bar, Android and iOS system area included. */
+:root {
+	--dock: calc(4.5rem + env(safe-area-inset-bottom));
+}
+/* While writing in the living room, the keyboard needs that room. */
+:root:has(.composer :focus) {
+	--dock: 0px;
+}
+:root:has(.composer :focus) .dock-bar {
+	display: none;
+}
+@media (min-width: 64rem) {
+	:root {
+		--dock: 0px;
+	}
+}
 .pb-dock {
-	padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+	padding-bottom: calc(var(--dock) + 1.25rem);
+}
+
+/* The top of a page has the colour of its room. At night, only a hint of it. */
+.room-top {
+	background: var(--room);
+	color: #33241c;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='maison']) .room-top {
+		background: color-mix(in oklab, var(--room) 22%, var(--color-base-100));
+		color: var(--color-base-content);
+	}
+}
+:root[data-theme='maison-dark'] .room-top {
+	background: color-mix(in oklab, var(--room) 22%, var(--color-base-100));
+	color: var(--color-base-content);
 }
 
 .pt-safe {

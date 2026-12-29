@@ -51,6 +51,9 @@ pub struct Car {
     pub created_at: DateTime<Utc>,
     #[sqlx(default)]
     pub photo_at: Option<DateTime<Utc>>,
+    /// Drawing of the car, `None` to let the app pick one.
+    #[sqlx(default)]
+    pub shape: Option<String>,
 }
 
 #[derive(Serialize, FromRow, Clone)]
@@ -184,6 +187,15 @@ struct CarInput {
     notes: Option<String>,
     is_electric: Option<bool>,
     archived: Option<bool>,
+    /// Empty to let the app pick one.
+    shape: Option<String>,
+}
+
+fn shape(input: Option<String>, current: Option<String>) -> AppResult<Option<String>> {
+    let Some(input) = input else { return Ok(current) };
+    let shape = opt(Some(input));
+    crate::ensure!(shape.as_deref().is_none_or(crate::perms::valid_slug), "Dessin inconnu");
+    Ok(shape)
 }
 
 async fn create_car(State(s): State<AppState>, u: CurrentUser, Json(b): Json<CarInput>) -> AppResult<Json<Car>> {
@@ -192,7 +204,7 @@ async fn create_car(State(s): State<AppState>, u: CurrentUser, Json(b): Json<Car
     crate::ensure!(valid_color(&color), "Couleur invalide");
     let id = new_id();
     sqlx::query(
-        "INSERT INTO cars (id, name, plate, color, seats, mileage, notes, is_electric, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO cars (id, name, plate, color, seats, mileage, notes, is_electric, shape, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&name)
@@ -202,6 +214,7 @@ async fn create_car(State(s): State<AppState>, u: CurrentUser, Json(b): Json<Car
     .bind(b.mileage)
     .bind(opt(b.notes))
     .bind(b.is_electric.unwrap_or(false))
+    .bind(shape(b.shape, None)?)
     .bind(now())
     .execute(&s.db)
     .await?;
@@ -222,7 +235,7 @@ async fn update_car(
     };
     let color = b.color.unwrap_or(car.color);
     crate::ensure!(valid_color(&color), "Couleur invalide");
-    sqlx::query("UPDATE cars SET name = ?, plate = ?, color = ?, seats = ?, mileage = ?, notes = ?, is_electric = ?, archived = ? WHERE id = ?")
+    sqlx::query("UPDATE cars SET name = ?, plate = ?, color = ?, seats = ?, mileage = ?, notes = ?, is_electric = ?, archived = ?, shape = ? WHERE id = ?")
         .bind(name)
         .bind(if b.plate.is_some() { opt(b.plate) } else { car.plate })
         .bind(color)
@@ -231,6 +244,7 @@ async fn update_car(
         .bind(if b.notes.is_some() { opt(b.notes) } else { car.notes })
         .bind(b.is_electric.unwrap_or(car.is_electric))
         .bind(b.archived.unwrap_or(car.archived))
+        .bind(shape(b.shape, car.shape)?)
         .bind(&id)
         .execute(&s.db)
         .await?;

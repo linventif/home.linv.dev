@@ -33,7 +33,7 @@ const ONLINE_WINDOW_SECS: i64 = 180;
 /// Une commande non récupérée dans ce délai expire (pas d'action surprise des heures plus tard).
 const COMMAND_TTL_MIN: i64 = 10;
 const MAX_STATE_BYTES: usize = 16 * 1024;
-pub const KINDS: &[&str] = &["pool", "sensor", "switch", "light", "heating", "camera", "other"];
+pub const KINDS: &[&str] = &["pool", "garden", "solar", "sensor", "switch", "light", "heating", "camera", "other"];
 
 pub fn device_router() -> Router<AppState> {
     Router::new()

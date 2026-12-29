@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { BookOpen, Pencil, Trash2 } from 'lucide-react';
+import { useConfirm } from '../components/confirm';
 import { del, get, patch, post } from '../lib/api';
 import { ago } from '../lib/format';
 import { useAction } from '../lib/hooks';
@@ -55,6 +56,7 @@ export default function Rules() {
 }
 
 function RuleForm({ rule, defaultCategory, onClose }: { rule: HouseRule | null; defaultCategory: HouseRule['category']; onClose: () => void }) {
+	const ask = useConfirm();
 	const [title, setTitle] = useState(rule?.title ?? '');
 	const [body, setBody] = useState(rule?.body ?? '');
 	const [category, setCategory] = useState(rule?.category ?? defaultCategory);
@@ -70,7 +72,7 @@ function RuleForm({ rule, defaultCategory, onClose }: { rule: HouseRule | null; 
 				<Field label="Précisions (facultatif)"><textarea className="textarea w-full min-h-28" aria-label="Précisions" value={body} onChange={(event) => setBody(event.target.value)} placeholder="Comment faire, où ranger, ce qu'il faut savoir…" maxLength={4000} /></Field>
 				<Field label="Catégorie"><select className="select w-full" aria-label="Catégorie" value={category} onChange={(event) => setCategory(event.target.value as HouseRule['category'])}>{Object.entries(RULE_CATEGORIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
 				<button className="btn btn-primary mt-4" disabled={busy}>{save.isPending && <span className="loading loading-spinner loading-sm" />} Enregistrer</button>
-				{rule && <button type="button" className="btn btn-ghost text-error mt-1" disabled={busy} onClick={() => confirm(`Supprimer la règle « ${rule.title} » ?`) && remove.mutate()}><Trash2 size={16} /> Supprimer la règle</button>}
+				{rule && <button type="button" className="btn btn-ghost text-error mt-1" disabled={busy} onClick={() => ask(`Supprimer la règle « ${rule.title} » ?`, () => remove.mutate())}><Trash2 size={16} /> Supprimer la règle</button>}
 			</form>
 		</Modal>
 	);

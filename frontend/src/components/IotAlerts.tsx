@@ -1,32 +1,24 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Check, TriangleAlert } from 'lucide-react';
-import { get, post } from '../lib/api';
+import { post } from '../lib/api';
 import { fmt } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
+import type { useIotAlerts } from '../lib/inbox';
 import type { IotAlert } from '../lib/types';
+import { useConfirm } from './confirm';
 import { ErrorBox, Loading } from './ui';
-
-/** Alertes communes à tous les membres, indépendamment de l'accès à la maison connectée. */
-export function useIotAlerts() {
-	const me = useMe().data!;
-	return useQuery({
-		queryKey: ['iot-alerts', me.id],
-		queryFn: () => get<IotAlert[]>('/iot-alerts'),
-		refetchInterval: 10_000,
-	});
-}
 
 export function IotAlerts({ query, showHistory = false }: { query: ReturnType<typeof useIotAlerts>; showHistory?: boolean }) {
 	const me = useMe().data!;
 	const active = (query.data ?? []).filter((alert) => !alert.resolved_at);
 	const resolved = (query.data ?? []).filter((alert) => alert.resolved_at).slice(0, 20);
+	const ask = useConfirm();
 	const resolve = useAction((id: string) => post(`/iot-alerts/${id}/resolve`), {
 		invalidate: [['iot-alerts'], ['activity']],
 		success: 'Alerte marquée comme réglée',
 	});
 	const markResolved = (alert: IotAlert) => {
-		if (confirm(`Marquer « ${alert.title} » comme réglée après vérification sur place ?\n\nCela ne commande ni n’arrête l’appareil.`)) resolve.mutate(alert.id);
+		ask(`« ${alert.title} », c’est réglé ? Vérifie d’abord sur place : cela ne commande ni n’arrête l’appareil.`, () => resolve.mutate(alert.id), { yes: 'Oui, c’est réglé', no: 'Pas encore', calm: true });
 	};
 	if (query.isSuccess && active.length === 0 && !showHistory) return null;
 

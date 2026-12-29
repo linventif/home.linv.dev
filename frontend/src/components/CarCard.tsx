@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { CalendarClock, Car as CarIcon, KeyRound, MapPin, Undo2, X } from 'lucide-react';
+import { CalendarClock, KeyRound, Undo2, X } from 'lucide-react';
 import { addHours, isAfter, isBefore, isSameDay } from 'date-fns';
-import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, post } from '../lib/api';
-import { CAR_PRIORITIES } from '../lib/carPriority';
-import { dayLabel, dayTime, fromLocalInput, inDelay, range, toLocalInput } from '../lib/format';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ApiError, errorMessage, post } from '../lib/api';
+import { returnTimes } from '../lib/carTimes';
+import { dayLabel, dayTime, fromLocalInput, range, toLocalInput } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
 import type { CarWithStatus, ChargeStatus, Trip } from '../lib/types';
-import { Avatar, Field, Modal } from './ui';
+import { CarPicture, carShape } from './CarShape';
+import { useConfirm } from './confirm';
+import { useToast } from './toast';
+import { Avatar, Choice, Field, Modal, More } from './ui';
 import { DateTimeInput } from './DateTimeInput';
 import { CarEnergyStatus } from './CarEnergyStatus';
-import { CarTripFields } from './CarTripFields';
+import { CarTripFields, ConflictNotice, useTripDetails } from './CarTripFields';
 import { CarRulesReminder } from './CarRulesReminder';
 import { TripModal } from './TripModal';
 
@@ -25,8 +28,9 @@ function roundUp(d: Date): Date {
 	return r;
 }
 
-export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?: boolean }) {
+export function CarCard({ car }: { car: CarWithStatus }) {
 	const me = useMe().data!;
+	const ask = useConfirm();
 	const [modal, setModal] = useState<null | 'take' | 'return' | 'reserve'>(null);
 	const [detailTripId, setDetailTripId] = useState<string | null>(null);
 	const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
@@ -39,21 +43,19 @@ export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?
 
 	return (
 		<div className="card bg-base-100 shadow-sm border border-base-300 overflow-hidden">
-			<div className="h-1.5" style={{ backgroundColor: car.color }} />
 			<div className="card-body p-4 gap-3">
 				<div className="flex items-start justify-between gap-2">
 					<Link to={`/cars/${car.id}`} className="flex items-center gap-3 min-w-0">
-						<div className="w-11 h-11 rounded-xl overflow-hidden grid place-items-center text-white shrink-0" style={{ backgroundColor: car.color }}>
+						<div className="w-20 h-13 rounded-xl overflow-hidden grid place-items-center shrink-0">
 							{photoUrl && photoUrl !== failedPhotoUrl ? (
 								<img src={photoUrl} alt={car.name} className="w-full h-full object-cover" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} />
-							) : <CarIcon size={22} />}
+							) : <CarPicture shape={carShape(car)} color={car.color} className="w-full" />}
 						</div>
 						<div className="min-w-0">
 							<div className="font-semibold text-lg leading-tight truncate">{car.name}</div>
-							<div className="text-sm text-base-content/70">{car.is_electric ? 'Électrique' : 'Thermique'}</div>
+							<div className="text-sm text-base-content/70">{car.is_electric ? 'Électrique' : 'Essence ou diesel'}</div>
 							<div className="text-xs text-base-content/60">
-								{car.plate ?? 'Sans plaque'}
-								{car.mileage != null && ` · ${car.mileage.toLocaleString('fr-FR')} km`}
+								{[car.plate, car.mileage != null && `${car.mileage.toLocaleString('fr-FR')} km`].filter(Boolean).join(' · ')}
 							</div>
 						</div>
 					</Link>
@@ -75,8 +77,7 @@ export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?
 								{cur.end_at ? `Retour prévu ${dayTime(cur.end_at)}` : 'Retour non précisé'}
 								{cur.destination && ` · ${cur.destination}`}
 							</div>
-							{cur.reason && <div className="mt-1 break-words">{cur.reason} · Priorité {CAR_PRIORITIES[cur.priority].label.toLowerCase()}</div>}
-							{cur.public_transport_impossible && <p className="mt-1 text-base-content/70">Transports en commun impossibles</p>}
+							{cur.reason && <div className="mt-1 break-words">{cur.reason}</div>}
 							<button className="btn btn-ghost btn-xs mt-1" onClick={() => setDetailTripId(cur.id)}>Détails du trajet</button>
 						</div>
 					</div>
@@ -84,24 +85,18 @@ export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?
 
 				{!cur && car.last && <CarEnergyStatus trip={car.last} isElectric={car.is_electric} />}
 
-				{!compact && car.upcoming.length > 0 && (
+				{car.upcoming.length > 0 && (
 					<ul className="text-sm space-y-1.5">
 						{car.upcoming.slice(0, 3).map((t) => (
 							<UpcomingRow key={t.id} trip={t} meId={me.id} isAdmin={me.role === 'admin'} onDetails={() => setDetailTripId(t.id)} />
 						))}
 					</ul>
 				)}
-				{compact && next && (
-					<button className="text-sm text-base-content/70 flex items-start gap-2 text-left hover:text-primary" onClick={() => setDetailTripId(next.id)}>
-						<CalendarClock size={15} className="shrink-0 mt-0.5" />
-						<span>Réservée par {next.user_id === me.id ? 'toi' : next.user_name} {inDelay(next.start_at)}{next.reason && <span className="block">{next.reason} · Priorité {CAR_PRIORITIES[next.priority].label.toLowerCase()}</span>}</span>
-					</button>
-				)}
 
 				<div className="flex gap-2 flex-wrap">
 					{cur ? (
-						<button className={`btn btn-sm flex-1 ${mine ? 'btn-primary' : ''}`} onClick={() => setModal('return')}>
-							<Undo2 size={16} /> {mine ? 'Je la rends' : 'Marquer rendue'}
+						<button className={`btn btn-sm flex-1 ${mine ? 'btn-primary' : ''}`} onClick={() => mine ? setModal('return') : ask(`C’est ${cur.user_name} qui a la ${car.name}. La rendre à sa place ?`, () => setModal('return'), { yes: 'Oui, elle est rentrée', calm: true })}>
+							<Undo2 size={16} /> {mine ? 'Je la rends' : 'Elle est rentrée'}
 						</button>
 					) : (
 						<button className="btn btn-sm btn-primary flex-1" onClick={() => setModal('take')}>
@@ -122,7 +117,16 @@ export function CarCard({ car, compact = false }: { car: CarWithStatus; compact?
 	);
 }
 
+/** Names the person whenever the booking isn't yours. */
+export function cancelQuestion(trip: Trip, meId: string) {
+	const when = dayTime(trip.start_at);
+	return trip.user_id === meId
+		? `Annuler ta réservation de la ${trip.car_name}, ${when} ?`
+		: `Annuler la réservation de ${trip.user_name} ? La ${trip.car_name}, ${when}. ${trip.user_name} recevra une notification.`;
+}
+
 function UpcomingRow({ trip, meId, isAdmin, onDetails }: { trip: Trip; meId: string; isAdmin: boolean; onDetails: () => void }) {
+	const ask = useConfirm();
 	const cancel = useAction(() => post(`/trips/${trip.id}/cancel`), { invalidate: CAR_KEYS, success: 'Réservation annulée' });
 	return (
 		<li className="flex items-start gap-2">
@@ -133,15 +137,14 @@ function UpcomingRow({ trip, meId, isAdmin, onDetails }: { trip: Trip; meId: str
 					? `${dayLabel(trip.start_at)} ${range(trip.start_at, trip.end_at)}`
 					: `${dayTime(trip.start_at)}${trip.end_at ? ` → ${dayTime(trip.end_at)}` : ''}`}
 				{trip.destination && <span className="text-base-content/60"> · {trip.destination}</span>}
-				{trip.reason && <span className="block mt-0.5 text-base-content/70 break-words">{trip.reason} · Priorité {CAR_PRIORITIES[trip.priority].label.toLowerCase()}</span>}
-				{trip.public_transport_impossible && <span className="block text-base-content/60">Transports en commun impossibles</span>}
+				{trip.reason && <span className="block mt-0.5 text-base-content/70 break-words">{trip.reason}</span>}
 				<span className="block text-primary text-xs mt-0.5">Voir les détails</span>
 			</button>
 			{(trip.user_id === meId || isAdmin) && (
 				<button
 					className="btn btn-ghost btn-xs btn-circle"
 					aria-label="Annuler la réservation"
-					onClick={() => confirm('Annuler cette réservation ?') && cancel.mutate()}
+					onClick={() => ask(cancelQuestion(trip, meId), () => cancel.mutate(), { yes: 'Oui, annuler', no: 'Non, la garder' })}
 				>
 					<X size={14} />
 				</button>
@@ -150,82 +153,82 @@ function UpcomingRow({ trip, meId, isAdmin, onDetails }: { trip: Trip; meId: str
 	);
 }
 
+/** Books, and asks again when it would cancel someone else's booking. */
+function useBooking(success: string, onClose: () => void) {
+	const qc = useQueryClient();
+	const toast = useToast();
+	const ask = useConfirm();
+	const refresh = () => { for (const queryKey of CAR_KEYS) qc.invalidateQueries({ queryKey }); };
+	const book = useMutation({
+		mutationFn: ({ path, body, replace }: { path: string; body: unknown; replace?: boolean }) => post(`${path}${replace ? '?replace=true' : ''}`, body),
+		onSuccess: () => { refresh(); toast(success); onClose(); },
+		onError: (e, vars) => {
+			if (!(e instanceof ApiError) || e.status !== 409) return toast(errorMessage(e), 'error');
+			refresh();
+			if (e.code === 'confirm_replace') ask(`Prendre la place de quelqu’un ? ${e.message}`, () => book.mutate({ ...vars, replace: true }), { yes: 'Oui, annuler sa réservation', no: 'Choisir un autre moment' });
+		},
+	});
+	return book;
+}
+
+const Submit = ({ pending, children }: { pending: boolean; children: string }) => (
+	<button className="btn btn-primary btn-lg mt-4" disabled={pending}>{pending && <span className="loading loading-spinner loading-sm" />} {children}</button>
+);
+
 function TakeModal({ onClose, car }: { onClose: () => void; car: CarWithStatus }) {
 	const me = useMe().data!;
-	const qc = useQueryClient();
 	const reservation = car.upcoming.find((trip) => trip.user_id === me.id && isBefore(new Date(trip.start_at), addHours(new Date(), 2)));
-	const [until, setUntil] = useState(() => reservation?.end_at ? toLocalInput(new Date(reservation.end_at)) : toLocalInput(roundUp(addHours(new Date(), 2))));
-	const [reasonId, setReasonId] = useState(reservation?.reason_id ?? '');
-	const [reason, setReason] = useState(reservation?.reason ?? '');
-	const [publicTransportImpossible, setPublicTransportImpossible] = useState(reservation?.public_transport_impossible ?? false);
-	const [destination, setDestination] = useState(reservation?.destination ?? '');
-	const [note, setNote] = useState('');
-	const [conflict, setConflict] = useState<string | null>(null);
-	const take = useAction(
-		() => post(`/cars/${car.id}/take`, { until: until ? fromLocalInput(until) : null, reason_id: reasonId, reason: reasonId === 'other' ? reason.trim() : null, public_transport_impossible: publicTransportImpossible, destination, note }),
-		{ invalidate: CAR_KEYS, success: `Bonne route avec la ${car.name} 🚗`, onSuccess: () => onClose() },
-	);
+	const [times] = useState(() => {
+		const list = returnTimes(new Date());
+		return reservation?.end_at ? [{ value: 'booked', label: `Comme prévu, ${dayTime(reservation.end_at)}`, at: new Date(reservation.end_at) }, ...list] : list;
+	});
+	const [when, setWhen] = useState(reservation?.end_at ? 'booked' : '');
+	const [custom, setCustom] = useState(() => toLocalInput(roundUp(addHours(new Date(), 2))));
+	const trip = useTripDetails(reservation);
+	const take = useBooking(`Bonne route avec la ${car.name} 🚗`, onClose);
+	const until = when === 'other' ? (custom ? fromLocalInput(custom) : null) : times.find((t) => t.value === when)?.at.toISOString() ?? null;
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
-		setConflict(null);
-		take.mutate(undefined, {
-			onError: (err) => {
-				if (err instanceof ApiError && err.status === 409) {
-					setConflict(err.message);
-					for (const queryKey of CAR_KEYS) qc.invalidateQueries({ queryKey });
-				}
-			},
-		});
+		take.mutate({ path: `/cars/${car.id}/take`, body: { until, ...trip.body() } });
 	};
 	return (
 		<Modal open onClose={onClose} title={`Prendre la ${car.name}`}>
 			<form onSubmit={submit} className="flex flex-col gap-1">
-				<CarTripFields reasonId={reasonId} onReasonId={setReasonId} reason={reason} onReason={setReason} publicTransportImpossible={publicTransportImpossible} onPublicTransportImpossible={setPublicTransportImpossible} />
-				<Field label="Retour prévu vers">
-					<DateTimeInput label="Retour prévu" value={until} onChange={setUntil} />
-				</Field>
-				<Field label="Destination (facultatif)">
-					<label className="input w-full">
-						<MapPin size={16} className="opacity-50" />
-						<input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Adresse, ville, lieu…" />
-					</label>
-				</Field>
-				<Field label="Précisions (facultatif)">
-					<textarea className="textarea w-full" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rendez-vous à heure fixe, covoiturage possible…" />
-				</Field>
-				{conflict && (
-					<div role="alert" className="alert alert-warning alert-soft text-sm mt-2 flex-col items-start">
-						<span>{conflict}</span>
-					</div>
-				)}
-				<button className="btn btn-primary mt-4" disabled={take.isPending}>
-					{take.isPending && <span className="loading loading-spinner loading-sm" />} C'est parti
-				</button>
+				<Choice label="Tu rentres quand ?" options={[...times, { value: 'other', label: 'Autre' }]} value={when} onChange={setWhen} required />
+				{when === 'other' && <Field label="Retour"><DateTimeInput label="Retour prévu" value={custom} onChange={setCustom} required /></Field>}
+				<CarTripFields trip={trip} />
+				<ConflictNotice error={take.error} />
+				<Submit pending={take.isPending}>{`Je prends la ${car.name}`}</Submit>
 			</form>
 		</Modal>
 	);
 }
 
+/** Level left when the car comes back. */
+const FUEL = [['full', 'Plein'], ['75', '¾'], ['50', 'La moitié'], ['25', '¼'], ['5', 'Presque vide']] as const;
+const BATTERY = [['charging', 'Je l’ai branchée'], ['needs_charge', 'À charger'], ['80', 'Bien chargée'], ['50', 'La moitié']] as const;
+
 function ReturnModal({ onClose, trip, mileage, isElectric }: { onClose: () => void; trip: Trip; mileage: number | null; isElectric: boolean }) {
 	const [km, setKm] = useState('');
-	const [chargeStatus, setChargeStatus] = useState<ChargeStatus | ''>('');
-	const [fuelFull, setFuelFull] = useState<'' | 'yes' | 'no'>('');
+	const [level, setLevel] = useState('');
 	const [percent, setPercent] = useState('');
 	const [note, setNote] = useState('');
 	const ret = useAction(
-		() => post(`/trips/${trip.id}/return`, {
-			km_end: km ? Number(km) : null,
-			charge_status: isElectric ? chargeStatus : null,
-			battery_percent: isElectric && chargeStatus === 'level' ? Number(percent) : null,
-			fuel_full: isElectric ? null : fuelFull === 'yes',
-			fuel_percent: !isElectric && fuelFull === 'no' ? Number(percent) : null,
-			note,
-		}),
+		() => {
+			const exact = percent ? Number(percent) : /^\d+$/.test(level) ? Number(level) : null;
+			return post(`/trips/${trip.id}/return`, {
+				km_end: km ? Number(km) : null,
+				charge_status: isElectric ? ((exact != null ? 'level' : level) as ChargeStatus) : null,
+				battery_percent: isElectric ? exact : null,
+				fuel_full: isElectric ? null : exact == null,
+				fuel_percent: isElectric ? null : exact,
+				note,
+			});
+		},
 		{ invalidate: CAR_KEYS, success: 'Voiture rendue, merci !', onSuccess: () => onClose() },
 	);
 	return (
 		<Modal open onClose={onClose} title={`Rendre la ${trip.car_name}`}>
-			<CarRulesReminder />
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
@@ -233,78 +236,37 @@ function ReturnModal({ onClose, trip, mileage, isElectric }: { onClose: () => vo
 				}}
 				className="flex flex-col gap-1"
 			>
-				<Field label="Kilométrage au compteur (facultatif)" hint={mileage != null ? `Dernier relevé : ${mileage.toLocaleString('fr-FR')} km` : undefined}>
-					<input type="number" inputMode="numeric" className="input w-full" value={km} onChange={(e) => setKm(e.target.value)} min={0} />
+				<Choice label={isElectric ? 'Et la batterie ?' : 'Il reste du carburant ?'} options={(isElectric ? BATTERY : FUEL).map(([value, label]) => ({ value, label }))} value={level} onChange={(v) => { setLevel(v); setPercent(''); }} required={!percent} />
+				<Field label="Kilomètres au compteur" hint={mileage != null ? `Facultatif. Dernier relevé : ${mileage.toLocaleString('fr-FR')} km` : 'Facultatif'}>
+					<input type="number" inputMode="numeric" className="input w-full" aria-label="Kilomètres au compteur" value={km} onChange={(e) => setKm(e.target.value)} min={0} />
 				</Field>
-				{isElectric ? (
-					<Field label="Batterie au retour">
-						{([
-							['needs_charge', 'À charger'],
-							['charging', 'En charge'],
-							['level', 'Indiquer le pourcentage restant'],
-						] as const).map(([value, label]) => (
-							<label key={value} className="flex items-center gap-3 py-2 cursor-pointer text-sm">
-								<input type="radio" name={`charge-${trip.id}`} className="radio radio-primary" value={value} checked={chargeStatus === value} onChange={() => { setChargeStatus(value); setPercent(''); }} required />
-								{label}
-							</label>
-						))}
+				<More>
+					<Field label={isElectric ? 'Batterie exacte (%)' : 'Niveau exact (%)'}>
+						<input type="number" inputMode="numeric" className="input w-full" value={percent} onChange={(e) => { setPercent(e.target.value); if (e.target.value) setLevel(''); }} min={0} max={100} step={1} placeholder="50" />
 					</Field>
-				) : (
-					<Field label="Le plein a-t-il été fait ?">
-						{([['yes', 'Oui, plein fait'], ['no', 'Non, indiquer le niveau restant']] as const).map(([value, label]) => (
-							<label key={value} className="flex items-center gap-3 py-2 cursor-pointer text-sm">
-								<input type="radio" name={`fuel-${trip.id}`} className="radio radio-primary" value={value} checked={fuelFull === value} onChange={() => { setFuelFull(value); setPercent(''); }} required />
-								{label}
-							</label>
-						))}
+					<Field label="Un mot pour les autres">
+						<input className="input w-full" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Garée devant, rayure côté droit…" />
 					</Field>
-				)}
-				{(isElectric ? chargeStatus === 'level' : fuelFull === 'no') && (
-					<Field label={isElectric ? 'Batterie restante (%)' : 'Carburant restant (%)'} hint={isElectric ? 'Entre 0 et 100 %.' : '0 % = vide, 50 % = moitié, 100 % = plein.'}>
-						<input type="number" inputMode="numeric" className="input w-full" aria-label={isElectric ? 'Batterie restante (%)' : 'Carburant restant (%)'} value={percent} onChange={(e) => setPercent(e.target.value)} min={0} max={100} step={1} placeholder="50" required />
-					</Field>
-				)}
-				<Field label="Un mot ? (facultatif)">
-					<input className="input w-full" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Garée devant, rayure côté droit…" />
-				</Field>
-				<button className="btn btn-primary mt-4" disabled={ret.isPending}>
-					{ret.isPending && <span className="loading loading-spinner loading-sm" />} Rendre la voiture
-				</button>
+					<CarRulesReminder />
+				</More>
+				<Submit pending={ret.isPending}>Rendre la voiture</Submit>
 			</form>
 		</Modal>
 	);
 }
 
 export function ReserveModal({ open, onClose, car }: { open: boolean; onClose: () => void; car: CarWithStatus }) {
-	const qc = useQueryClient();
 	const [start, setStart] = useState(() => toLocalInput(roundUp(addHours(new Date(), 1))));
 	const [end, setEnd] = useState(() => toLocalInput(roundUp(addHours(new Date(), 3))));
-	const [reasonId, setReasonId] = useState('');
-	const [reason, setReason] = useState('');
-	const [publicTransportImpossible, setPublicTransportImpossible] = useState(false);
-	const [destination, setDestination] = useState('');
-	const [note, setNote] = useState('');
-	const [conflict, setConflict] = useState<string | null>(null);
-	const reserve = useAction(
-		() => post(`/cars/${car.id}/reserve`, { start_at: fromLocalInput(start), end_at: fromLocalInput(end), reason_id: reasonId, reason: reasonId === 'other' ? reason.trim() : null, public_transport_impossible: publicTransportImpossible, destination, note }),
-		{ invalidate: CAR_KEYS, success: 'Réservation enregistrée', onSuccess: () => onClose() },
-	);
+	const trip = useTripDetails();
+	const reserve = useBooking('Réservation enregistrée', onClose);
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
-		setConflict(null);
-		reserve.mutate(undefined, {
-			onError: (err) => {
-				if (err instanceof ApiError && err.status === 409) {
-					setConflict(err.message);
-					for (const queryKey of CAR_KEYS) qc.invalidateQueries({ queryKey });
-				}
-			},
-		});
+		reserve.mutate({ path: `/cars/${car.id}/reserve`, body: { start_at: fromLocalInput(start), end_at: fromLocalInput(end), ...trip.body() } });
 	};
 	return (
 		<Modal open={open} onClose={onClose} title={`Réserver la ${car.name}`}>
 			<form onSubmit={submit} className="flex flex-col gap-1">
-				<CarTripFields reasonId={reasonId} onReasonId={setReasonId} reason={reason} onReason={setReason} publicTransportImpossible={publicTransportImpossible} onPublicTransportImpossible={setPublicTransportImpossible} />
 				<div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
 					<Field label="Départ">
 						<DateTimeInput
@@ -321,20 +283,9 @@ export function ReserveModal({ open, onClose, car }: { open: boolean; onClose: (
 						<DateTimeInput label="Retour" value={end} min={start} onChange={setEnd} required />
 					</Field>
 				</div>
-				<Field label="Destination (facultatif)">
-					<input className="input w-full" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Adresse, ville, lieu…" />
-				</Field>
-				<Field label="Précisions (facultatif)">
-					<textarea className="textarea w-full" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rendez-vous à heure fixe, covoiturage possible…" />
-				</Field>
-				{conflict && (
-					<div role="alert" className="alert alert-warning alert-soft text-sm mt-2 flex-col items-start">
-						<span>{conflict}</span>
-					</div>
-				)}
-				<button className="btn btn-primary mt-4" disabled={reserve.isPending}>
-					{reserve.isPending && <span className="loading loading-spinner loading-sm" />} Réserver
-				</button>
+				<CarTripFields trip={trip} />
+				<ConflictNotice error={reserve.error} />
+				<Submit pending={reserve.isPending}>Réserver</Submit>
 			</form>
 		</Modal>
 	);

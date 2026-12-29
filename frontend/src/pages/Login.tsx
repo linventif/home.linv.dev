@@ -1,13 +1,17 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fingerprint, House, KeyRound, Mail } from 'lucide-react';
+import { Fingerprint, KeyRound, Mail } from 'lucide-react';
+import { iconOn } from '../home/look';
 import { errorMessage, get, post } from '../lib/api';
+import { iconUrl } from '../lib/appIcon';
+import { syncBars } from '../lib/bars';
 import { loginWithPasskey, passkeysSupported } from '../lib/passkey';
 
 type Tab = 'email' | 'password';
 
 export default function Login() {
 	const qc = useQueryClient();
+	useEffect(syncBars);
 	const config = useQuery({
 		queryKey: ['auth-config'],
 		queryFn: () => get<{ app_name: string; email_login: boolean; email_delivery: boolean }>('/auth/config'),
@@ -83,14 +87,12 @@ export default function Login() {
 	const appName = config.data?.app_name ?? 'Maison';
 
 	return (
-		<div className="min-h-dvh bg-base-200 flex flex-col items-center justify-center p-4 pt-safe">
+		<div data-bar-top="" data-bar-bottom="" className="min-h-dvh bg-base-200 flex flex-col items-center justify-center p-4 pt-safe">
 			<div className="w-full max-w-sm">
 				<div className="text-center mb-8">
-					<div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary text-primary-content mb-4 shadow-lg">
-						<House size={34} />
-					</div>
+					<img src={iconUrl(iconOn(new Date()))} alt="" className="size-24 rounded-3xl mb-4 mx-auto" />
 					<h1 className="text-3xl font-bold">{appName}</h1>
-					<p className="text-base-content/60 mt-1">Le hub de la famille</p>
+					<p className="text-base-content/60 mt-1">Entre, c’est ouvert</p>
 				</div>
 
 				<div className="card bg-base-100 shadow-xl">
@@ -98,7 +100,7 @@ export default function Login() {
 						{passkeysSupported() && (
 							<>
 								<button className="btn btn-primary btn-lg w-full" onClick={passkey} disabled={busy}>
-									<Fingerprint /> Connexion par passkey
+									<Fingerprint /> Utiliser mon empreinte
 								</button>
 								<div className="divider my-0 text-xs text-base-content/50">ou</div>
 							</>

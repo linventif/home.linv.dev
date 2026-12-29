@@ -248,6 +248,9 @@ struct ClearInput {
 /// et peuvent être rangés dans l'inventaire.
 async fn clear(State(s): State<AppState>, u: CurrentUser, body: Option<Json<ClearInput>>) -> AppResult<Json<serde_json::Value>> {
     let input = body.map(|Json(b)| b).unwrap_or_default();
+    if input.to_inventory {
+        crate::perms::check(&s, &u.group, "inventory").await?;
+    }
     let bought: Vec<(String, Option<String>, String)> =
         sqlx::query_as("SELECT name, quantity, category FROM shopping_items WHERE cleared = 0 AND checked = 1")
             .fetch_all(&s.db)

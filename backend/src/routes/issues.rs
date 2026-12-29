@@ -132,7 +132,7 @@ async fn fetch_issue(s: &AppState, id: &str) -> AppResult<Issue> {
         .bind(id)
         .fetch_optional(&s.db)
         .await?
-        .ok_or_else(|| AppError::not_found("Signalement introuvable"))
+        .ok_or_else(|| AppError::not_found("Souci introuvable"))
 }
 
 async fn get_issue(State(s): State<AppState>, _u: CurrentUser, Path(id): Path<String>) -> AppResult<Json<IssueDetail>> {
@@ -308,7 +308,7 @@ async fn update_issue(
 async fn delete_issue(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>) -> AppResult<StatusCode> {
     let i = fetch_issue(&s, &id).await?;
     if i.reported_by.as_deref() != Some(u.id.as_str()) && !u.is_admin() {
-        return Err(AppError::forbidden("Seul l'auteur ou un admin peut supprimer ce signalement"));
+        return Err(AppError::forbidden("Seul l'auteur ou un admin peut supprimer ce souci"));
     }
     let photos: Vec<(String,)> = sqlx::query_as("SELECT id FROM issue_photos WHERE issue_id = ?").bind(&id).fetch_all(&s.db).await?;
     sqlx::query("DELETE FROM issues WHERE id = ?").bind(&id).execute(&s.db).await?;
@@ -400,7 +400,7 @@ async fn delete_photo(State(s): State<AppState>, u: CurrentUser, Path(pid): Path
     .await?;
     let (author, reporter) = row.ok_or_else(|| AppError::not_found("Photo introuvable"))?;
     if author.as_deref() != Some(u.id.as_str()) && reporter.as_deref() != Some(u.id.as_str()) && !u.is_admin() {
-        return Err(AppError::forbidden("Seul l'auteur de la photo, du signalement ou un admin peut la supprimer"));
+        return Err(AppError::forbidden("Seul l'auteur de la photo, du souci ou un admin peut la supprimer"));
     }
     sqlx::query("DELETE FROM issue_photos WHERE id = ?").bind(&pid).execute(&s.db).await?;
     let _ = tokio::fs::remove_file(photo_path(&s, &pid)).await;

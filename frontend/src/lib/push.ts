@@ -98,10 +98,15 @@ async function enableNativePush(userId: string): Promise<void> {
 
 /**
  * Appli Android : les notifications sont actives d'office, il suffit d'accepter la demande du téléphone.
- * Refait à chaque ouverture, car Google peut changer l'adresse d'un téléphone.
+ * Refait à chaque ouverture : Google peut changer l'adresse d'un téléphone, et le hub oublie un appareil dès que
+ * sa session se termine. Un navigateur, lui, redonne seulement l'abonnement qu'il avait déjà.
  */
 export async function autoEnablePush(userId: string): Promise<void> {
-	if (!isNativeApp || localStorage.getItem(OFF_KEY) || (await pushPermission()) === 'denied') return;
+	if (!isNativeApp) {
+		if (await pushEnabledFor(userId)) await post('/push/subscribe', (await currentSubscription())?.toJSON());
+		return;
+	}
+	if (localStorage.getItem(OFF_KEY) || (await pushPermission()) === 'denied') return;
 	await enableNativePush(userId);
 }
 

@@ -16,9 +16,10 @@ use crate::{
     auth::CurrentUser,
     error::{AppError, AppResult},
     ics,
+    net,
     state::AppState,
     push::{self, Payload},
-    util::{log_activity, new_id, now, opt, required},
+    util::{check_dates, log_activity, new_id, now, opt, required, sensible},
 };
 
 pub fn router() -> Router<AppState> {
@@ -98,7 +99,10 @@ pub async fn occurrences(
     let tz = s.config.timezone;
     let mut out = Vec::new();
     for mut ev in rows {
-        let editable = viewer.is_some_and(|v| ev.feed_id.is_none() && (v.id == ev.user_id || v.is_admin()));
+        if !sensible(&ev.start_at) || !sensible(&ev.end_at) {
+            continue;
+        }
+        let editable = viewer.is_some_and(|v| check_editable(v, &ev).is_ok());
         if ev.private && viewer.is_none_or(|v| v.id != ev.user_id) {
             ev.title = "Occupé".into();
             ev.description = None;
@@ -122,9 +126,9 @@ pub async fn occurrences(
                 let until = ev.recurrence_until.map_or(to, |u| u.min(to));
                 for i in 0..2000u32 {
                     let next = match rule {
-                        "daily" => local + Duration::days(i as i64),
-                        "weekly" => local + Duration::weeks(i as i64),
-                        "biweekly" => local + Duration::weeks(2 * i as i64),
+                        "daily" => local + Duration::days(i.into()),
+                        "weekly" => local + Duration::weeks(i.into()),
+                        "biweekly" => local + Duration::weeks(2 * i64::from(i)),
                         "monthly" => match local.checked_add_months(Months::new(i)) {
                             // 31 → mois plus court : on saute ce mois plutôt que de décaler la date.
                             Some(d) if d.day() == local.day() => d,
@@ -158,6 +162,7 @@ struct RangeQuery {
 }
 
 async fn list_events(State(s): State<AppState>, u: CurrentUser, Query(q): Query<RangeQuery>) -> AppResult<Json<Vec<Occurrence>>> {
+    check_dates([&q.from, &q.to])?;
     crate::ensure!(q.to > q.from, "Période invalide");
     crate::ensure!(q.to - q.from <= Duration::days(400), "Période trop longue");
     Ok(Json(occurrences(&s, Some(&u), q.from, q.to, q.user_id.as_deref()).await?))
@@ -190,6 +195,7 @@ struct Validated {
 
 fn validate(title: &str, category: &str, start: DateTime<Utc>, end: DateTime<Utc>, recurrence: Option<String>) -> AppResult<Validated> {
     let title = required(title, "titre", 120)?;
+    check_dates([&start, &end])?;
     crate::ensure!(CATEGORIES.contains(&category), "Catégorie inconnue");
     crate::ensure!(end > start, "La fin doit être après le début");
     crate::ensure!(end - start <= Duration::days(60), "Événement trop long (60 jours max)");
@@ -210,7 +216,9 @@ async fn fetch_event(s: &AppState, id: &str) -> AppResult<EventRow> {
 
 async fn create_event(State(s): State<AppState>, u: CurrentUser, Json(b): Json<EventInput>) -> AppResult<Json<EventRow>> {
     let owner = b.user_id.clone().unwrap_or_else(|| u.id.clone());
+    check_dates(&b.recurrence_until)?;
     if owner != u.id {
+        crate::ensure!(u.group == "family", "Tu peux seulement ajouter tes propres événements");
         let exists: Option<(String,)> = sqlx::query_as("SELECT id FROM users WHERE id = ?").bind(&owner).fetch_optional(&s.db).await?;
         crate::ensure!(exists.is_some(), "Membre inconnu");
     }
@@ -255,7 +263,8 @@ fn check_editable(u: &CurrentUser, e: &EventRow) -> AppResult<()> {
     if e.feed_id.is_some() {
         return Err(AppError::forbidden("Événement importé : modifie-le dans son calendrier d'origine"));
     }
-    if e.user_id != u.id && !u.is_admin() {
+    // What is private stays so for the admin too, who only sees « Occupé ».
+    if e.user_id != u.id && (e.private || !u.is_admin()) {
         return Err(AppError::forbidden("Cet événement appartient à quelqu'un d'autre"));
     }
     Ok(())
@@ -269,6 +278,7 @@ async fn update_event(
 ) -> AppResult<Json<EventRow>> {
     let e = fetch_event(&s, &id).await?;
     check_editable(&u, &e)?;
+    check_dates(&b.recurrence_until)?;
     let v = validate(
         b.title.as_deref().unwrap_or(&e.title),
         b.category.as_deref().unwrap_or(&e.category),
@@ -333,12 +343,17 @@ struct FeedInput {
     category: Option<String>,
 }
 
+const MAX_FEEDS: i64 = 10;
+const MAX_FEED_BYTES: usize = 10 * 1024 * 1024;
+
 async fn create_feed(State(s): State<AppState>, u: CurrentUser, Json(b): Json<FeedInput>) -> AppResult<Json<Feed>> {
     let name = required(&b.name, "nom", 60)?;
     // Les liens "webcal://" sont des liens https déguisés.
     let raw = b.url.trim().replacen("webcal://", "https://", 1);
-    let url: url::Url = raw.parse().map_err(|_| AppError::bad_request("URL invalide"))?;
-    crate::ensure!(matches!(url.scheme(), "http" | "https"), "Seules les URL http(s) sont acceptées");
+    let url: url::Url = raw.parse().map_err(|_| AppError::bad_request("Lien invalide"))?;
+    crate::ensure!(net::may_reach(&url) && raw.len() <= 2000, "Seuls les liens vers internet (https://…) sont acceptés");
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendar_feeds WHERE user_id = ?").bind(&u.id).fetch_one(&s.db).await?;
+    crate::ensure!(count < MAX_FEEDS, format!("{MAX_FEEDS} calendriers au maximum : retires-en un d'abord"));
     let category = b.category.unwrap_or_else(|| "work".into());
     crate::ensure!(CATEGORIES.contains(&category.as_str()), "Catégorie inconnue");
     let id = new_id();
@@ -381,7 +396,7 @@ async fn sync_feed_route(State(s): State<AppState>, u: CurrentUser, Path(id): Pa
     owned_feed(&s, &u, &id).await?;
     match sync_feed(&s, &id).await {
         Ok(n) => Ok(Json(serde_json::json!({ "ok": true, "events": n }))),
-        Err(e) => Err(AppError::new(StatusCode::BAD_GATEWAY, format!("Synchronisation impossible : {e:#}"))),
+        Err(e) => Err(AppError::new(StatusCode::BAD_GATEWAY, format!("Synchronisation impossible : {e}"))),
     }
 }
 
@@ -390,19 +405,29 @@ pub async fn sync_feed(s: &AppState, id: &str) -> anyhow::Result<usize> {
     let (user_id, url, category): (String, String, String) =
         sqlx::query_as("SELECT user_id, url, category FROM calendar_feeds WHERE id = ?").bind(id).fetch_one(&s.db).await?;
     let result: anyhow::Result<Vec<ics::ImportedEvent>> = async {
-        let resp = s.http.get(&url).send().await?.error_for_status()?;
-        let bytes = resp.bytes().await?;
-        anyhow::ensure!(bytes.len() <= 10 * 1024 * 1024, "flux trop volumineux");
-        let body = String::from_utf8_lossy(&bytes);
-        anyhow::ensure!(body.contains("BEGIN:VCALENDAR"), "ce lien ne renvoie pas un calendrier ICS");
-        ics::parse_ics(&body, s.config.timezone, now() - Duration::days(30), now() + Duration::days(180))
+        let url: url::Url = url.parse()?;
+        anyhow::ensure!(net::may_reach(&url), "ce lien ne mène pas à internet");
+        // The link is a secret, and why a connection failed says what is on the network: neither goes further.
+        let resp = s.outside.get(url).send().await.map_err(|e| {
+            tracing::info!(feed = %id, "calendrier injoignable: {:#}", anyhow::Error::from(e.without_url()));
+            anyhow::anyhow!("ce lien ne répond pas")
+        })?;
+        anyhow::ensure!(resp.status().is_success(), "ce site a répondu « {} »", resp.status().as_u16());
+        let bytes = net::read_limited(resp, MAX_FEED_BYTES).await?;
+        let tz = s.config.timezone;
+        let read = tokio::task::spawn_blocking(move || {
+            let body = String::from_utf8_lossy(&bytes);
+            anyhow::ensure!(body.contains("BEGIN:VCALENDAR"), "ce lien ne renvoie pas un calendrier ICS");
+            ics::parse_ics(&body, tz, now() - Duration::days(30), now() + Duration::days(180))
+        });
+        read.await.map_err(|_| anyhow::anyhow!("ce calendrier est illisible"))?
     }
     .await;
 
     match result {
         Err(e) => {
             sqlx::query("UPDATE calendar_feeds SET last_error = ?, last_sync_at = ? WHERE id = ?")
-                .bind(format!("{e:#}"))
+                .bind(e.to_string())
                 .bind(now())
                 .bind(id)
                 .execute(&s.db)
@@ -451,7 +476,7 @@ pub async fn sync_all_feeds(s: &AppState) {
     };
     for (id,) in ids {
         if let Err(e) = sync_feed(s, &id).await {
-            tracing::warn!(feed = %id, "synchro ICS: {e:#}");
+            tracing::warn!(feed = %id, "synchro ICS: {e}");
         }
     }
 }
@@ -510,7 +535,9 @@ async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(
         .fetch_optional(&s.db)
         .await?
         .ok_or_else(|| AppError::not_found("Calendrier introuvable"))?;
-    if viewer.group == "extended" && !crate::perms::extended_features(&s).await?.iter().any(|f| f == "agenda") {
+    let features = crate::perms::features_for(&s, &viewer.group).await?;
+    let open = |feature: &str| features.iter().any(|f| f == feature);
+    if !open("agenda") {
         return Err(AppError::not_found("Calendrier introuvable"));
     }
     let mine = q.scope.as_deref() == Some("mine");
@@ -533,8 +560,7 @@ async fn export_ics(State(s): State<AppState>, Path(token): Path<String>, Query(
         })
         .collect();
 
-    let can_see_cars = viewer.group != "extended" || crate::perms::extended_features(&s).await?.iter().any(|feature| feature == "cars");
-    if !mine && can_see_cars {
+    if !mine && open("cars") {
         let trips: Vec<ExportTrip> = sqlx::query_as(
             "SELECT t.id, c.name AS car, u.name AS who, t.start_at AS start, COALESCE(t.returned_at, t.end_at) AS end,
                     t.destination, t.reason, t.priority, t.public_transport_impossible, t.note

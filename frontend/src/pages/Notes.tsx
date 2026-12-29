@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, CheckSquare, ListChecks, Pin, PinOff, Plus, Square, StickyNote, Trash2, X } from 'lucide-react';
+import { useConfirm } from '../components/confirm';
 import { del, get, patch, post } from '../lib/api';
 import { ago } from '../lib/format';
 import { useAction } from '../lib/hooks';
@@ -120,6 +121,7 @@ export function NoteCard({ note, onOpen }: { note: Note; onOpen?: () => void }) 
 }
 
 function NoteEditor({ note, kind: initialKind, onClose }: { note: Note | null; kind: 'note' | 'checklist'; onClose: () => void }) {
+	const ask = useConfirm();
 	const [title, setTitle] = useState(note?.title ?? (initialKind === 'checklist' ? 'Courses' : ''));
 	const [kind, setKind] = useState(note?.kind ?? initialKind);
 	const [content, setContent] = useState(note?.content ?? '');
@@ -223,7 +225,7 @@ function NoteEditor({ note, kind: initialKind, onClose }: { note: Note | null; k
 				<div className="flex gap-2 mt-2">
 					{note && (
 						<>
-							<button type="button" className="btn btn-error btn-soft" onClick={() => confirm('Supprimer cette note ?') && remove.mutate()} aria-label="Supprimer">
+							<button type="button" className="btn btn-error btn-soft" onClick={() => ask('Supprimer cette note ?', () => remove.mutate())} aria-label="Supprimer">
 								<Trash2 size={16} />
 							</button>
 							<button type="button" className="btn btn-soft" onClick={() => archive.mutate()} aria-label="Archiver">

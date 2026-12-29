@@ -117,7 +117,9 @@ fn parse_date(v: &str) -> AppResult<Option<NaiveDate>> {
     if v.trim().is_empty() {
         return Ok(None);
     }
-    NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d").map(Some).map_err(|_| AppError::bad_request("Date de péremption invalide"))
+    let date = NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d").map_err(|_| AppError::bad_request("Date de péremption invalide"))?;
+    crate::util::check_dates([&date])?;
+    Ok(Some(date))
 }
 
 #[derive(Serialize)]

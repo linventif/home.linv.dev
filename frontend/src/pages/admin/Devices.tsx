@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Pencil, Plus, Power, Trash2, X } from 'lucide-react';
+import { useConfirm } from '../../components/confirm';
 import { del, get, patch, post } from '../../lib/api';
 import { DEVICE_KINDS, ago } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
@@ -35,6 +36,7 @@ const PRESETS: Record<string, DeviceAction[]> = {
 };
 
 export default function DevicesTab() {
+	const ask = useConfirm();
 	const devices = useQuery({ queryKey: ['admin', 'devices'], queryFn: () => get<Device[]>('/admin/devices'), refetchInterval: 10_000 });
 	const [editing, setEditing] = useState<Device | 'new' | null>(null);
 	const [token, setToken] = useState<{ name: string; token: string } | null>(null);
@@ -101,14 +103,14 @@ export default function DevicesTab() {
 								</button>
 								<button
 									className="btn btn-xs"
-									onClick={() => confirm(`Générer une nouvelle clé pour ${d.name} ? L'ancienne cessera de fonctionner.`) && rotate.mutate(d)}
+									onClick={() => ask(`Générer une nouvelle clé pour ${d.name} ? L'ancienne cessera de fonctionner.`, () => rotate.mutate(d))}
 								>
 									<KeyRound size={12} /> Nouvelle clé
 								</button>
 								<button className="btn btn-xs" onClick={() => toggle.mutate(d)}>
 									<Power size={12} /> {d.disabled ? 'Réactiver' : 'Désactiver'}
 								</button>
-								<button className="btn btn-xs btn-error btn-soft" onClick={() => confirm(`Supprimer ${d.name} et son historique ?`) && remove.mutate(d)}>
+								<button className="btn btn-xs btn-error btn-soft" onClick={() => ask(`Supprimer ${d.name} et son historique ?`, () => remove.mutate(d))}>
 									<Trash2 size={12} />
 								</button>
 							</div>

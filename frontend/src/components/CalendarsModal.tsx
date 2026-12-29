@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, Link2, RefreshCw, Trash2 } from 'lucide-react';
+import { useConfirm } from './confirm';
 import { del, get, post } from '../lib/api';
 import { EVENT_CATEGORIES, ago } from '../lib/format';
 import { useAction, useMe } from '../lib/hooks';
@@ -10,6 +11,7 @@ import { Field, Modal } from './ui';
 
 /** Calendriers externes importés + lien d'abonnement au calendrier familial. */
 export function CalendarsModal({ onClose }: { onClose: () => void }) {
+	const ask = useConfirm();
 	const me = useMe().data!;
 	const toast = useToast();
 	const feeds = useQuery({ queryKey: ['feeds'], queryFn: () => get<Feed[]>('/calendar/feeds') });
@@ -66,7 +68,7 @@ export function CalendarsModal({ onClose }: { onClose: () => void }) {
 								</button>
 								<button
 									className="btn btn-ghost btn-sm btn-circle text-error"
-									onClick={() => confirm(`Retirer « ${f.name} » et ses événements ?`) && remove.mutate(f.id)}
+									onClick={() => ask(`Retirer « ${f.name} » et ses événements ?`, () => remove.mutate(f.id))}
 									aria-label="Retirer"
 								>
 									<Trash2 size={16} />

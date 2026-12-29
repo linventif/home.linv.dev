@@ -1,46 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Eye, EyeOff, ExternalLink, Fingerprint, KeyRound, Lock, Pencil, Pin, Search, Trash2, Users } from 'lucide-react';
-import { ApiError, del, errorMessage, get, patch, post } from '../lib/api';
+import { useConfirm } from '../components/confirm';
+import { del, errorMessage, get, patch, post } from '../lib/api';
 import { ago } from '../lib/format';
 import { useMe } from '../lib/hooks';
-import { verifyWithPasskey } from '../lib/passkey';
 import type { VaultEntry } from '../lib/types';
 import { useToast } from '../components/toast';
-import { Empty, ErrorBox, Fab, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { useVerified, type WithVerify } from '../components/verified';
+import { Choice, Empty, ErrorBox, Fab, Field, Loading, Modal, More, PageHeader } from '../components/ui';
 
 const KEY = ['vault'];
 
-const KINDS: Record<VaultEntry['kind'], { label: string; emoji: string; userLabel: string; secretLabel: string }> = {
-	password: { label: 'Mot de passe', emoji: '🔑', userLabel: 'Identifiant / e-mail', secretLabel: 'Mot de passe' },
-	code: { label: 'Code', emoji: '🔢', userLabel: 'Pour quoi ? (portail, alarme…)', secretLabel: 'Code' },
-	wifi: { label: 'Wifi', emoji: '📶', userLabel: 'Nom du réseau', secretLabel: 'Mot de passe wifi' },
-	link: { label: 'Lien utile', emoji: '🔗', userLabel: 'Identifiant (facultatif)', secretLabel: 'Secret (facultatif)' },
-	note: { label: 'Note', emoji: '📝', userLabel: 'Sous-titre (facultatif)', secretLabel: 'Contenu secret (facultatif)' },
+const KINDS: Record<VaultEntry['kind'], { label: string; emoji: string; example: string; userLabel: string; secretLabel: string }> = {
+	password: { label: 'Mot de passe', emoji: '🔑', example: 'Netflix, impôts…', userLabel: 'Identifiant ou e-mail', secretLabel: 'Mot de passe' },
+	code: { label: 'Code', emoji: '🔢', example: 'Portail, alarme…', userLabel: 'Pour quoi ?', secretLabel: 'Code' },
+	wifi: { label: 'Wifi', emoji: '📶', example: 'Wifi de la maison', userLabel: 'Nom du réseau', secretLabel: 'Mot de passe du wifi' },
+	link: { label: 'Lien', emoji: '🔗', example: 'Site de l’école…', userLabel: 'Identifiant', secretLabel: 'Mot de passe' },
+	note: { label: 'Note', emoji: '📝', example: 'Numéro du plombier…', userLabel: 'Sous-titre', secretLabel: 'Contenu caché' },
 };
-
-/**
- * Exécute une action du coffre ; si le serveur demande une vérification (empreinte), la lance puis réessaie.
- * `askPassword` sert aux comptes sans passkey.
- */
-function useVerified(askPassword: () => Promise<string | null>) {
-	const me = useMe().data!;
-	return async <T,>(fn: () => Promise<T>): Promise<T> => {
-		try {
-			return await fn();
-		} catch (e) {
-			if (!(e instanceof ApiError) || e.code !== 'verify_required') throw e;
-			if (me.passkeys > 0) {
-				await verifyWithPasskey();
-			} else {
-				const password = await askPassword();
-				if (!password) throw new Error('Vérification annulée');
-				await post('/auth/verify/password', { password });
-			}
-			return await fn();
-		}
-	};
-}
 
 export default function Vault() {
 	const me = useMe().data!;
@@ -48,9 +26,7 @@ export default function Vault() {
 	const [search, setSearch] = useState('');
 	const [kind, setKind] = useState<string | null>(null);
 	const [editing, setEditing] = useState<VaultEntry | 'new' | null>(null);
-	const [pwPrompt, setPwPrompt] = useState<((v: string | null) => void) | null>(null);
-	const askPassword = () => new Promise<string | null>((resolve) => setPwPrompt(() => resolve));
-	const withVerify = useVerified(askPassword);
+	const { verified: withVerify, dialog } = useVerified();
 
 	const list = useMemo(() => {
 		const q = search.trim().toLowerCase();
@@ -63,13 +39,7 @@ export default function Vault() {
 
 	return (
 		<>
-			<PageHeader title="Coffre" subtitle="Liens utiles, codes et mots de passe communs" />
-			<div className="alert alert-soft text-sm mb-3">
-				<Lock size={16} />
-				<span>
-					Les éléments <b>forts</b> 🔒 ne s'affichent qu'après ton empreinte (ou le code du téléphone). Tout est chiffré sur le serveur.
-				</span>
-			</div>
+			<PageHeader title="Codes" subtitle="Wifi, portail, comptes partagés" />
 			<label className="input w-full mb-3">
 				<Search size={16} className="opacity-50" />
 				<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Chercher…" type="search" />
@@ -88,7 +58,7 @@ export default function Vault() {
 			{entries.isPending && <Loading />}
 			{entries.isError && <ErrorBox error={entries.error} retry={() => entries.refetch()} />}
 			{entries.data?.length === 0 && (
-				<Empty icon="🗝️" title="Le coffre est vide">
+				<Empty icon="🗝️" title="Aucun code pour l’instant">
 					<p className="text-sm">Wifi, code du portail, compte Netflix commun, liens utiles…</p>
 				</Empty>
 			)}
@@ -98,40 +68,12 @@ export default function Vault() {
 				))}
 			</div>
 
-			<Fab onClick={() => setEditing('new')} label="Ajouter au coffre" />
+			<Fab onClick={() => setEditing('new')} label="Ajouter un code" />
 			{editing && <EntryModal entry={editing === 'new' ? null : editing} withVerify={withVerify} onClose={() => setEditing(null)} />}
-			<PasswordPrompt
-				open={!!pwPrompt}
-				onDone={(v) => {
-					pwPrompt?.(v);
-					setPwPrompt(null);
-				}}
-			/>
+			{dialog}
 		</>
 	);
 }
-
-function PasswordPrompt({ open, onDone }: { open: boolean; onDone: (v: string | null) => void }) {
-	const [pw, setPw] = useState('');
-	return (
-		<Modal open={open} onClose={() => onDone(null)} title="Confirme ton identité">
-			<form
-				className="flex flex-col gap-3"
-				onSubmit={(e) => {
-					e.preventDefault();
-					onDone(pw);
-					setPw('');
-				}}
-			>
-				<p className="text-sm text-base-content/70">Tape ton mot de passe. Astuce : ajoute une passkey dans ton profil pour utiliser ton empreinte.</p>
-				<input type="password" className="input w-full" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus required />
-				<button className="btn btn-primary">Confirmer</button>
-			</form>
-		</Modal>
-	);
-}
-
-type WithVerify = <T>(fn: () => Promise<T>) => Promise<T>;
 
 function EntryCard({ entry: e, withVerify, onEdit, isFamily }: { entry: VaultEntry; withVerify: WithVerify; onEdit: () => void; isFamily: boolean }) {
 	const toast = useToast();
@@ -186,11 +128,11 @@ function EntryCard({ entry: e, withVerify, onEdit, isFamily }: { entry: VaultEnt
 					<div className="min-w-0 flex-1">
 						<div className="font-semibold flex items-center gap-1.5 flex-wrap">
 							{e.title}
-							{e.protected && e.has_secret && <Lock size={13} className="text-warning" aria-label="Fort" />}
+							{e.protected && e.has_secret && <Lock size={13} className="text-warning" aria-label="Protégé par empreinte" />}
 							{e.pinned && <Pin size={13} className="opacity-50" />}
 							{isFamily && e.audience === 'all' && (
-								<span className="badge badge-xs badge-ghost gap-1" title="Visible aussi par l'entourage">
-									<Users size={10} /> étendu
+								<span className="badge badge-xs badge-ghost gap-1" title="Visible aussi par l’entourage">
+									<Users size={10} /> entourage
 								</span>
 							)}
 						</div>
@@ -226,6 +168,7 @@ function EntryCard({ entry: e, withVerify, onEdit, isFamily }: { entry: VaultEnt
 }
 
 function EntryModal({ entry, withVerify, onClose }: { entry: VaultEntry | null; withVerify: WithVerify; onClose: () => void }) {
+	const ask = useConfirm();
 	const qc = useQueryClient();
 	const toast = useToast();
 	const me = useMe().data!;
@@ -267,11 +210,44 @@ function EntryModal({ entry, withVerify, onClose }: { entry: VaultEntry | null; 
 		const body: Record<string, unknown> = { kind, title, url, username, notes, protected: protectedFlag, pinned };
 		if (me.group === 'family') body.audience = audience;
 		if (secret || !entry) body.secret = secret;
-		return run(() => (entry ? patch(`/vault/${entry.id}`, body) : post('/vault', body)), entry ? 'Enregistré' : 'Ajouté au coffre');
+		return run(() => (entry ? patch(`/vault/${entry.id}`, body) : post('/vault', body)), entry ? 'Enregistré' : 'Ajouté');
 	};
 
+	const urlField = (
+		<Field label={kind === 'link' ? 'Lien' : 'Site'}>
+			<input className="input w-full" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" required={kind === 'link'} />
+		</Field>
+	);
+	const userField = (
+		<Field label={k.userLabel}>
+			<input className="input w-full" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+		</Field>
+	);
+	const secretField = (
+		<Field label={k.secretLabel} hint={entry?.has_secret ? 'Laisse vide pour ne pas le changer' : undefined}>
+			<label className="input w-full">
+				<KeyRound size={16} className="opacity-50" />
+				<input
+					type={showSecret ? 'text' : 'password'}
+					value={secret}
+					onChange={(e) => setSecret(e.target.value)}
+					autoComplete="new-password"
+					placeholder={entry?.has_secret ? '••••••••' : ''}
+				/>
+				<button type="button" className="btn btn-ghost btn-xs btn-circle" onClick={() => setShowSecret((v) => !v)} aria-label={showSecret ? 'Masquer' : 'Afficher'}>
+					{showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+				</button>
+			</label>
+		</Field>
+	);
+	const notesField = (
+		<Field label={kind === 'note' ? 'Ta note' : 'Précisions'}>
+			<textarea className="textarea w-full" rows={kind === 'note' ? 4 : 2} value={notes} onChange={(e) => setNotes(e.target.value)} required={kind === 'note'} />
+		</Field>
+	);
+
 	return (
-		<Modal open onClose={onClose} title={entry ? 'Modifier' : 'Ajouter au coffre'}>
+		<Modal open onClose={onClose} title={entry ? 'Modifier' : 'Ajouter un code'}>
 			<form
 				className="flex flex-col gap-1"
 				onSubmit={(e) => {
@@ -279,77 +255,49 @@ function EntryModal({ entry, withVerify, onClose }: { entry: VaultEntry | null; 
 					save();
 				}}
 			>
-				<div className="grid grid-cols-2 gap-3">
-					<Field label="Type">
-						<select className="select w-full" value={kind} onChange={(e) => changeKind(e.target.value as VaultEntry['kind'])}>
-							{Object.entries(KINDS).map(([key, v]) => (
-								<option key={key} value={key}>
-									{v.emoji} {v.label}
-								</option>
-							))}
-						</select>
-					</Field>
-					<Field label="Titre">
-						<input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Wifi maison, Netflix…" required />
-					</Field>
-				</div>
-				{(kind === 'link' || kind === 'password') && (
-					<Field label={kind === 'link' ? 'Lien' : 'Site (facultatif)'}>
-						<input className="input w-full" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" required={kind === 'link'} />
-					</Field>
-				)}
-				<Field label={k.userLabel}>
-					<input className="input w-full" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+				<Choice label="C’est quoi ?" options={Object.entries(KINDS).map(([value, v]) => ({ value: value as VaultEntry['kind'], label: `${v.emoji} ${v.label}` }))} value={kind} onChange={changeKind} required />
+				<Field label="Son nom">
+					<input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={k.example} required />
 				</Field>
-				<Field label={k.secretLabel} hint={entry?.has_secret ? 'Laisse vide pour ne pas le changer' : undefined}>
-					<label className="input w-full">
-						<KeyRound size={16} className="opacity-50" />
+				{kind === 'link' && urlField}
+				{(kind === 'password' || kind === 'wifi') && userField}
+				{kind !== 'link' && kind !== 'note' && secretField}
+				{kind === 'note' && notesField}
+				<More open={!!entry && (!!notes || pinned || audience === 'all' || (kind === 'password' && !!url))}>
+					{kind === 'password' && urlField}
+					{kind !== 'password' && kind !== 'wifi' && userField}
+					{(kind === 'link' || kind === 'note') && secretField}
+					{kind !== 'note' && notesField}
+					<label className="flex items-center gap-3 cursor-pointer min-h-11">
 						<input
-							type={showSecret ? 'text' : 'password'}
-							value={secret}
-							onChange={(e) => setSecret(e.target.value)}
-							autoComplete="new-password"
-							placeholder={entry?.has_secret ? '••••••••' : ''}
+							type="checkbox"
+							className="toggle toggle-warning"
+							checked={protectedFlag}
+							onChange={(e) => {
+								setProtected(e.target.checked);
+								setTouchedProtected(true);
+							}}
 						/>
-						<button type="button" className="btn btn-ghost btn-xs btn-circle" onClick={() => setShowSecret((v) => !v)} aria-label="Afficher">
-							{showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-						</button>
+						<span>Demander l’empreinte pour l’afficher</span>
 					</label>
-				</Field>
-				<Field label="Notes (facultatif)">
-					<textarea className="textarea w-full" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-				</Field>
-				<label className="label cursor-pointer gap-3 mt-2 whitespace-normal">
-					<input
-						type="checkbox"
-						className="toggle toggle-warning toggle-sm"
-						checked={protectedFlag}
-						onChange={(e) => {
-							setProtected(e.target.checked);
-							setTouchedProtected(true);
-						}}
-					/>
-					<span className="text-base-content">
-						<b>Fort</b> 🔒 : empreinte demandée pour l'afficher ou le modifier
-					</span>
-				</label>
-				{me.group === 'family' && (
-					<label className="label cursor-pointer gap-3 whitespace-normal">
-						<input type="checkbox" className="toggle toggle-sm" checked={audience === 'all'} onChange={(e) => setAudience(e.target.checked ? 'all' : 'family')} />
-						<span className="text-base-content">Visible aussi par l'entourage (groupe étendu)</span>
+					{me.group === 'family' && (
+						<label className="flex items-center gap-3 cursor-pointer min-h-11">
+							<input type="checkbox" className="toggle" checked={audience === 'all'} onChange={(e) => setAudience(e.target.checked ? 'all' : 'family')} />
+							<span>Visible aussi par l’entourage</span>
+						</label>
+					)}
+					<label className="flex items-center gap-3 cursor-pointer min-h-11">
+						<input type="checkbox" className="toggle" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+						<span>Garder en haut de la liste</span>
 					</label>
-				)}
-				<label className="label cursor-pointer gap-3">
-					<input type="checkbox" className="toggle toggle-sm" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-					<span className="text-base-content">Épingler en haut</span>
-				</label>
+				</More>
 				<div className="flex gap-2 mt-4">
 					{entry && (
 						<button
 							type="button"
 							className="btn btn-error btn-soft"
 							disabled={busy}
-							onClick={() => confirm(`Supprimer « ${entry.title} » du coffre ?`) && run(() => del(`/vault/${entry.id}`), 'Supprimé')}
+							onClick={() => ask(`Supprimer « ${entry.title} » ?`, () => run(() => del(`/vault/${entry.id}`), 'Supprimé'))}
 							aria-label="Supprimer"
 						>
 							<Trash2 size={16} />

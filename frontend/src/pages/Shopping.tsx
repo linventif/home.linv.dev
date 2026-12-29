@@ -53,7 +53,7 @@ export default function Shopping() {
 	const [finishing, setFinishing] = useState(false);
 	const clear = useAction((toInventory: boolean) => post<{ cleared: number; stored: number }>('/shopping/clear', { to_inventory: toInventory }), {
 		invalidate: [KEY, ['shopping-suggestions'], ['dashboard'], ['activity'], ['inventory']],
-		success: (r) => (r.stored ? `${r.stored} article(s) rangé(s) dans l'inventaire 📦` : `Panier vidé (${r.cleared}) — bien joué 🛒`),
+		success: (r) => (r.stored ? `${r.stored} article(s) rangé(s) dans les placards 📦` : `Panier vidé (${r.cleared}) — bien joué 🛒`),
 		onSuccess: () => setFinishing(false),
 	});
 
@@ -79,7 +79,7 @@ export default function Shopping() {
 				subtitle={items.data && (todo.length === 0 ? 'Rien à acheter' : `${todo.length} article${todo.length > 1 ? 's' : ''} à acheter`)}
 			/>
 
-			<form onSubmit={submit} className="join w-full mb-3 sticky top-16 lg:top-4 z-10 shadow-sm">
+			<form onSubmit={submit} className="join w-full mb-3 sticky top-(--top) lg:top-4 z-10 shadow-sm">
 				<input
 					className="input input-lg join-item flex-1"
 					value={entry}
@@ -157,11 +157,11 @@ export default function Shopping() {
 			{editing && <EditModal item={editing} onClose={() => setEditing(null)} />}
 			<Modal open={finishing} onClose={() => setFinishing(false)} title="Courses terminées 🎉">
 				<p className="text-sm text-base-content/70 mb-4">
-					{cart.length} article{cart.length > 1 ? 's' : ''} dans le panier. On les range dans l'inventaire ?
+					{cart.length} article{cart.length > 1 ? 's' : ''} dans le panier. On les range dans les placards ?
 				</p>
 				<div className="flex flex-col gap-2">
 					<button className="btn btn-primary" onClick={() => clear.mutate(true)} disabled={clear.isPending}>
-						📦 Ranger dans l'inventaire et vider
+						📦 Ranger dans les placards et vider
 					</button>
 					<button className="btn btn-soft" onClick={() => clear.mutate(false)} disabled={clear.isPending}>
 						Juste vider le panier
@@ -209,7 +209,15 @@ function EditModal({ item, onClose }: { item: ShoppingItem; onClose: () => void 
 		invalidate: [KEY, ['dashboard']],
 		onSuccess: onClose,
 	});
-	const remove = useAction(() => del(`/shopping/${item.id}`), { invalidate: [KEY, ['dashboard']], success: 'Retiré de la liste', onSuccess: onClose });
+	const toast = useToast();
+	const putBack = useAction(() => post('/shopping', { name: item.name, quantity: item.quantity, category: item.category, note: item.note }), { invalidate: [KEY, ['dashboard']] });
+	const remove = useAction(() => del(`/shopping/${item.id}`), {
+		invalidate: [KEY, ['dashboard']],
+		onSuccess: () => {
+			toast(`${item.name} : retiré de la liste`, 'success', () => putBack.mutate());
+			onClose();
+		},
+	});
 	return (
 		<Modal open onClose={onClose} title="Modifier l'article">
 			<form

@@ -14,9 +14,9 @@ export default defineConfig({
 			includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
 			manifest: {
 				id: '/',
-				name: 'Maison — hub familial',
+				name: 'Maison',
 				short_name: 'Maison',
-				description: 'Voitures, agenda, notes et signalements de la maison',
+				description: 'Voitures, courses, agenda et salon de la maison',
 				lang: 'fr',
 				start_url: '/',
 				scope: '/',
@@ -25,8 +25,8 @@ export default defineConfig({
 				prefer_related_applications: false,
 				display: 'standalone',
 				orientation: 'portrait',
-				background_color: '#0f172a',
-				theme_color: '#4f46e5',
+				background_color: '#f6efe4',
+				theme_color: '#f6efe4',
 				icons: [
 					{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
 					{ src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
@@ -34,7 +34,7 @@ export default defineConfig({
 				],
 				shortcuts: [
 					{ name: 'Prendre une voiture', url: '/cars', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
-					{ name: 'Signaler un problème', url: '/issues?new=1', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
+					{ name: 'Dire ce qui ne va pas', url: '/issues?new=1', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
 					{ name: 'Liste de courses', url: '/shopping', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
 				],
 			},
@@ -48,6 +48,8 @@ export default defineConfig({
 				// Affichage des notifications push (public/push-sw.js).
 				importScripts: ['push-sw.js'],
 				globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+				// Only shown in the icon picker.
+				globIgnores: ['icons/**'],
 			},
 		}),
 	],

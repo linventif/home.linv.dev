@@ -3,6 +3,7 @@ package dev.linv.home
 import android.content.ClipboardManager
 import android.util.Base64
 import android.webkit.WebView
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -17,7 +18,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * Échanges JSON : `{id, method, params}` → `{id, result}` ou `{id, error}`. Injecté seulement dans les pages
  * du hub.
  */
-class Bridge(private val activity: MainActivity) {
+class Bridge(private val activity: HubActivity) {
     fun attach(web: WebView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         WebViewCompat.addWebMessageListener(web, "MaisonNative", setOf(Hub.ORIGIN)) { _, message, _, isMainFrame, reply ->
@@ -55,6 +56,14 @@ class Bridge(private val activity: MainActivity) {
         "update.status" -> JSONObject().put("needsPermission", Updater.needsPermission(activity))
         "update.allow" -> {
             Updater.openPermission(activity)
+            JSONObject()
+        }
+        "bars.set" -> {
+            activity.paintBars(params.getString("top").toColorInt(), params.getString("bottom").toColorInt())
+            JSONObject()
+        }
+        "icon.set" -> {
+            AppIcon.choose(activity, params.getString("icon"))
             JSONObject()
         }
         "clipboard.read" -> readClipboard()

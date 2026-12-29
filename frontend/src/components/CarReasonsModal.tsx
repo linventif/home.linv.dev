@@ -9,10 +9,10 @@ export function CarReasonsModal({ onClose }: { onClose: () => void }) {
 	const reasons = useCarReasons();
 	const save = useAction(({ id, priority }: { id: string; priority: Priority }) => patch(`/car-reasons/${id}`, { priority }), {
 		invalidate: [['car-reasons'], ['cars'], ['car'], ['trips'], ['trip'], ['dashboard']],
-		success: 'Priorité du motif mise à jour',
+		success: 'Priorité mise à jour',
 	});
 	return (
-		<Modal open onClose={onClose} title="Motifs et priorités">
+		<Modal open onClose={onClose} title="Qui passe en premier ?">
 			<p className="text-sm text-base-content/70 mb-4">{CAR_PRIORITY_RULE}</p>
 			{reasons.isPending ? <Loading /> : reasons.isError ? <ErrorBox error={reasons.error} retry={() => reasons.refetch()} /> : (
 				<div className="flex flex-col gap-3">

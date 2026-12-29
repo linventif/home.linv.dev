@@ -6,12 +6,13 @@ use argon2::{
 };
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode, header::USER_AGENT},
     routing::{get, post},
 };
 use axum_extra::extract::cookie::CookieJar;
 use chrono::Duration;
+use std::sync::OnceLock;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -21,6 +22,7 @@ use crate::{
     auth::{CurrentUser, SessionStatus, SessionUser, clear_session_cookie, create_session, require_passkey_policy},
     error::{AppError, AppResult},
     state::{AppState, Challenge},
+    throttle::{ClientIp, Limit},
     util::{b64url, log_activity, new_id, normalize_email, now, sha256_hex},
 };
 
@@ -37,6 +39,9 @@ pub fn router() -> Router<AppState> {
         .route("/verify/start", post(verify_start))
         .route("/verify/finish", post(verify_finish))
         .route("/verify/password", post(verify_password))
+        .route("/verified", get(verified))
+        // Anyone can call these.
+        .layer(DefaultBodyLimit::max(64 * 1024))
 }
 
 fn user_agent(h: &HeaderMap) -> Option<String> {
@@ -56,10 +61,24 @@ pub fn hash_password(password: &str) -> AppResult<String> {
         .map_err(AppError::internal)
 }
 
-pub fn verify_password_hash(password: &str, hash: &str) -> bool {
-    PasswordHash::new(hash)
-        .map(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
-        .unwrap_or(false)
+fn verify_password_hash(password: &str, hash: &str) -> bool {
+    password.len() <= 512 && PasswordHash::new(hash).is_ok_and(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
+}
+
+/// Checks a password away from the threads that serve everyone, a few at a time. Without a hash (unknown account),
+/// takes just as long, so that the time taken says nothing about who has an account.
+pub async fn check_password(s: &AppState, password: String, hash: Option<String>) -> bool {
+    static NOBODY: OnceLock<String> = OnceLock::new();
+    let Ok(_turn) = s.hashing.acquire().await else { return false };
+    tokio::task::spawn_blocking(move || match hash {
+        Some(hash) => verify_password_hash(&password, &hash),
+        None => {
+            verify_password_hash("nobody", NOBODY.get_or_init(|| hash_password("timing-equalizer-password").unwrap_or_default()));
+            false
+        }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 #[derive(Serialize)]
@@ -88,9 +107,14 @@ pub struct Me {
     avatar_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Sections accessibles (toutes pour la famille).
     features: Vec<String>,
+    house: crate::perms::House,
+    /// Icon this person picked, if any.
+    icon: Option<String>,
+    face: Option<String>,
     has_password: bool,
     passkeys: i64,
-    calendar_token: String,
+    /// Opens the calendar without signing in: not given to a locked app.
+    calendar_token: Option<String>,
 }
 
 pub async fn me(State(s): State<AppState>, SessionUser { user, status }: SessionUser) -> AppResult<Json<Me>> {
@@ -104,10 +128,12 @@ pub async fn me(State(s): State<AppState>, SessionUser { user, status }: Session
         .fetch_one(&s.db)
         .await?;
     let require_passkey = require_passkey_policy(&s).await?;
-    let (relation, avatar_at): (Option<String>, Option<chrono::DateTime<chrono::Utc>>) =
-        sqlx::query_as("SELECT relation, avatar_at FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
+    let (relation, avatar_at, icon, face): (Option<String>, Option<chrono::DateTime<chrono::Utc>>, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT relation, avatar_at, icon, face FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
     let features = crate::perms::features_for(&s, &user.group).await?;
-    Ok(Json(Me { user, status, require_passkey, relation, avatar_at, features, has_password, passkeys, calendar_token }))
+    let house = crate::perms::house(&s).await?;
+    let calendar_token = (!status.locked && !status.must_add_passkey).then_some(calendar_token);
+    Ok(Json(Me { user, status, require_passkey, relation, avatar_at, features, house, icon, face, has_password, passkeys, calendar_token }))
 }
 
 async fn logout(State(s): State<AppState>, jar: CookieJar, SessionUser { user, .. }: SessionUser) -> AppResult<(CookieJar, StatusCode)> {
@@ -135,45 +161,51 @@ struct PasswordLogin {
     password: String,
 }
 
+/// Someone guessing from one place is stopped after 8 tries, without shutting the member out everywhere else.
+/// The higher limits are for guesses spread over many accounts, or many addresses.
+fn login_limits(account: &str, ip: &str) -> [Limit; 3] {
+    [(format!("login:{account}|{ip}"), 8), (format!("ip:{ip}"), 40), (format!("login:{account}"), 60)]
+}
+
+/// Passkey obligatoire : une fois la passkey créée, ni le mot de passe ni un code e-mail ne suffisent.
+async fn refuse_if_passkey_only(s: &AppState, user_id: &str) -> AppResult<()> {
+    if require_passkey_policy(s).await? {
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM passkeys WHERE user_id = ?").bind(user_id).fetch_one(&s.db).await?;
+        if n > 0 {
+            return Err(AppError::forbidden("Connexion par empreinte obligatoire").with_code("passkey_only"));
+        }
+    }
+    Ok(())
+}
+
 async fn login_password(
     State(s): State<AppState>,
     jar: CookieJar,
+    ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Json(body): Json<PasswordLogin>,
 ) -> AppResult<(CookieJar, Json<Value>)> {
     let login = body.login.trim().to_lowercase();
-    if login.is_empty() {
-        return Err(AppError::bad_request("Identifiant requis"));
-    }
-    if s.is_locked(&login) {
-        return Err(AppError::too_many("Trop de tentatives, réessaie dans 15 minutes"));
-    }
+    crate::ensure!(!login.is_empty(), "Identifiant requis");
+    // Longest e-mail address there can be.
+    crate::ensure!(login.len() <= 254, "Identifiant trop long");
     let user: Option<(String, Option<String>)> =
         sqlx::query_as("SELECT id, password_hash FROM users WHERE (username = ?1 OR email = ?1) AND disabled = 0")
             .bind(&login)
             .fetch_optional(&s.db)
             .await?;
-    let ok = match &user {
-        Some((_, Some(hash))) => verify_password_hash(&body.password, hash),
-        _ => {
-            // Même coût qu'une vérification réelle, pour ne pas révéler l'existence du compte.
-            let _ = hash_password("timing-equalizer-password");
-            false
-        }
-    };
-    if !ok {
-        s.record_failure(&login);
+    // The name and the e-mail of an account share the same tries.
+    let account = user.as_ref().map_or(login, |(id, _)| id.clone());
+    let limits = login_limits(&account, &ip);
+    if !s.throttle.attempt(&limits) {
+        return Err(AppError::too_many("Trop de tentatives, réessaie dans 15 minutes"));
+    }
+    let ok = check_password(&s, body.password, user.as_ref().and_then(|(_, hash)| hash.clone())).await;
+    let Some((id, _)) = user.filter(|_| ok) else {
         return Err(AppError::unauthorized("Identifiant ou mot de passe incorrect"));
-    }
-    s.clear_failures(&login);
-    let (id, _) = user.unwrap();
-    // Passkey obligatoire : une fois la passkey créée, le mot de passe ne suffit plus.
-    if require_passkey_policy(&s).await? {
-        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM passkeys WHERE user_id = ?").bind(&id).fetch_one(&s.db).await?;
-        if n > 0 {
-            return Err(AppError::forbidden("Connexion par passkey obligatoire : utilise ton empreinte").with_code("passkey_only"));
-        }
-    }
+    };
+    s.throttle.succeeded(&limits);
+    refuse_if_passkey_only(&s, &id).await?;
     let jar = create_session(&s, jar, &id, "password", user_agent(&headers)).await?;
     Ok((jar, Json(json!({ "ok": true }))))
 }
@@ -187,22 +219,35 @@ struct EmailRequest {
 
 const CODE_TTL_MIN: i64 = 10;
 
-async fn email_request(State(s): State<AppState>, Json(body): Json<EmailRequest>) -> AppResult<Json<Value>> {
+async fn email_request(State(s): State<AppState>, ClientIp(ip): ClientIp, Json(body): Json<EmailRequest>) -> AppResult<Json<Value>> {
     if !s.config.email_login {
         return Err(AppError::not_found("Connexion par e-mail désactivée"));
     }
     let email = normalize_email(&body.email)?;
-    // Réponse identique que le compte existe ou non.
-    let generic = Json(json!({ "ok": true, "ttl_minutes": CODE_TTL_MIN }));
-    if find_active_user(&s, &email).await?.is_none() {
-        tracing::info!(%email, "code demandé pour un e-mail inconnu");
-        return Ok(generic);
+    if !s.throttle.attempt(&[(format!("code:{email}"), 5), (format!("code-ip:{ip}"), 15), ("code".into(), 100)]) {
+        return Err(AppError::too_many("Trop de demandes, réessaie dans 15 minutes"));
     }
+    // From here on, the answer is the same whether the account exists or not, and takes the same time: the e-mail
+    // leaves in the background.
+    let sender = s.clone();
+    tokio::spawn(async move {
+        if let Err(e) = send_code(&sender, &email).await {
+            tracing::error!("envoi du code impossible: {}", e.message);
+        }
+    });
+    Ok(Json(json!({ "ok": true, "ttl_minutes": CODE_TTL_MIN })))
+}
 
+async fn send_code(s: &AppState, email: &str) -> AppResult<()> {
+    if find_active_user(s, email).await?.is_none() {
+        tracing::info!("code demandé pour un e-mail inconnu");
+        return Ok(());
+    }
+    // A code that has just been sent is still on its way: no second one.
     let recent: Option<(chrono::DateTime<chrono::Utc>,)> =
-        sqlx::query_as("SELECT created_at FROM email_codes WHERE email = ?").bind(&email).fetch_optional(&s.db).await?;
+        sqlx::query_as("SELECT created_at FROM email_codes WHERE email = ?").bind(email).fetch_optional(&s.db).await?;
     if recent.is_some_and(|(t,)| now() - t < Duration::seconds(45)) {
-        return Err(AppError::too_many("Un code vient d'être envoyé, patiente un peu avant d'en redemander un"));
+        return Ok(());
     }
 
     let code = format!("{:06}", rand::thread_rng().gen_range(0..1_000_000));
@@ -211,7 +256,7 @@ async fn email_request(State(s): State<AppState>, Json(body): Json<EmailRequest>
          ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, attempts = 0,
            created_at = excluded.created_at, expires_at = excluded.expires_at",
     )
-    .bind(&email)
+    .bind(email)
     .bind(sha256_hex(&format!("{email}:{code}")))
     .bind(now())
     .bind(now() + Duration::minutes(CODE_TTL_MIN))
@@ -224,14 +269,8 @@ async fn email_request(State(s): State<AppState>, Json(body): Json<EmailRequest>
         app = s.config.app_name,
         url = s.config.public_url,
     );
-    s.mailer
-        .send(&email, &format!("{code} — ton code {}", s.config.app_name), body)
-        .await
-        .map_err(|e| {
-            tracing::error!("envoi du code impossible: {e:#}");
-            AppError::new(StatusCode::BAD_GATEWAY, "Impossible d'envoyer l'e-mail")
-        })?;
-    Ok(generic)
+    s.mailer.send(email, &format!("{code} — ton code {}", s.config.app_name), body).await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -243,6 +282,7 @@ struct EmailVerify {
 async fn email_verify(
     State(s): State<AppState>,
     jar: CookieJar,
+    ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Json(body): Json<EmailVerify>,
 ) -> AppResult<(CookieJar, Json<Value>)> {
@@ -251,23 +291,30 @@ async fn email_verify(
     }
     let email = normalize_email(&body.email)?;
     let code: String = body.code.chars().filter(|c| c.is_ascii_digit()).collect();
-    let row: Option<(String, i64, chrono::DateTime<chrono::Utc>)> =
-        sqlx::query_as("SELECT code_hash, attempts, expires_at FROM email_codes WHERE email = ?")
-            .bind(&email)
-            .fetch_optional(&s.db)
-            .await?;
+    let limits = login_limits(&email, &ip);
+    if !s.throttle.attempt(&limits) {
+        return Err(AppError::too_many("Trop de tentatives, réessaie dans 15 minutes"));
+    }
+    // Five tries per code, counted in the same step as they are read: sending many at once does not help.
+    let row: Option<(String,)> = sqlx::query_as(
+        "UPDATE email_codes SET attempts = attempts + 1 WHERE email = ? AND attempts < 5 AND expires_at > ? RETURNING code_hash",
+    )
+    .bind(&email)
+    .bind(now())
+    .fetch_optional(&s.db)
+    .await?;
     let invalid = || AppError::unauthorized("Code invalide ou expiré");
-    let (hash, attempts, expires) = row.ok_or_else(invalid)?;
-    if expires < now() || attempts >= 5 {
-        sqlx::query("DELETE FROM email_codes WHERE email = ?").bind(&email).execute(&s.db).await?;
-        return Err(invalid());
-    }
+    let (hash,) = row.ok_or_else(invalid)?;
     if sha256_hex(&format!("{email}:{code}")) != hash {
-        sqlx::query("UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?").bind(&email).execute(&s.db).await?;
         return Err(invalid());
     }
-    sqlx::query("DELETE FROM email_codes WHERE email = ?").bind(&email).execute(&s.db).await?;
+    let used = sqlx::query("DELETE FROM email_codes WHERE email = ? AND code_hash = ?").bind(&email).bind(&hash).execute(&s.db).await?;
+    if used.rows_affected() == 0 {
+        return Err(invalid());
+    }
+    s.throttle.succeeded(&limits);
     let (id, _) = find_active_user(&s, &email).await?.ok_or_else(invalid)?;
+    refuse_if_passkey_only(&s, &id).await?;
     let jar = create_session(&s, jar, &id, "email", user_agent(&headers)).await?;
     Ok((jar, Json(json!({ "ok": true }))))
 }
@@ -299,7 +346,7 @@ async fn passkey_finish(
     let (user_uuid, cred_id) = s
         .webauthn
         .identify_discoverable_authentication(&body.credential)
-        .map_err(|_| AppError::unauthorized("Passkey non reconnue"))?;
+        .map_err(|_| AppError::unauthorized("Empreinte non reconnue"))?;
     let cred_id = b64url(cred_id);
 
     let row: Option<(String, String, String)> = sqlx::query_as(
@@ -309,9 +356,9 @@ async fn passkey_finish(
     .bind(&cred_id)
     .fetch_optional(&s.db)
     .await?;
-    let (pk_id, pk_json, user_id) = row.ok_or_else(|| AppError::unauthorized("Passkey non reconnue"))?;
+    let (pk_id, pk_json, user_id) = row.ok_or_else(|| AppError::unauthorized("Empreinte non reconnue"))?;
     if user_id != user_uuid.to_string() {
-        return Err(AppError::unauthorized("Passkey non reconnue"));
+        return Err(AppError::unauthorized("Empreinte non reconnue"));
     }
     let mut passkey: Passkey = serde_json::from_str(&pk_json).map_err(AppError::internal)?;
     let result = s
@@ -319,7 +366,7 @@ async fn passkey_finish(
         .finish_discoverable_authentication_v2(&body.credential, state, &passkey)
         .map_err(|e| {
             tracing::info!("échec passkey: {e:?}");
-            AppError::unauthorized("Vérification de la passkey échouée")
+            AppError::unauthorized("Empreinte refusée")
         })?;
     passkey.update_credential(&result);
     sqlx::query("UPDATE passkeys SET passkey = ?, last_used_at = ? WHERE id = ?")
@@ -329,7 +376,7 @@ async fn passkey_finish(
         .execute(&s.db)
         .await?;
     let jar = create_session(&s, jar, &user_id, "passkey", user_agent(&headers)).await?;
-    log_activity(&s.db, Some(&user_id), "auth", "s'est connecté avec une passkey", None).await;
+    log_activity(&s.db, Some(&user_id), "auth", "s'est connecté avec son empreinte", None).await;
     Ok((jar, Json(json!({ "ok": true }))))
 }
 
@@ -353,7 +400,7 @@ async fn verify_start(State(s): State<AppState>, SessionUser { user, .. }: Sessi
     let rows: Vec<(String,)> = sqlx::query_as("SELECT passkey FROM passkeys WHERE user_id = ?").bind(&user.id).fetch_all(&s.db).await?;
     let keys: Vec<Passkey> = rows.iter().filter_map(|(j,)| serde_json::from_str(j).ok()).collect();
     if keys.is_empty() {
-        return Err(AppError::bad_request("Aucune passkey sur ce compte").with_code("no_passkey"));
+        return Err(AppError::bad_request("Aucune empreinte sur ce compte").with_code("no_passkey"));
     }
     let (rcr, state) = s.webauthn.start_passkey_authentication(&keys).map_err(AppError::internal)?;
     let challenge_id = new_id();
@@ -410,18 +457,24 @@ async fn verify_password(
     Json(body): Json<VerifyPassword>,
 ) -> AppResult<StatusCode> {
     if status.passkeys > 0 {
-        return Err(AppError::forbidden("Utilise ta passkey (empreinte) pour confirmer").with_code("passkey_only"));
+        return Err(AppError::forbidden("Utilise ton empreinte pour confirmer").with_code("passkey_only"));
     }
-    let key = format!("verify:{}", user.id);
-    if s.is_locked(&key) {
+    let limits = [(format!("verify:{}", user.id), 8)];
+    if !s.throttle.attempt(&limits) {
         return Err(AppError::too_many("Trop de tentatives, réessaie dans 15 minutes"));
     }
     let (hash,): (Option<String>,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
-    if !hash.as_deref().is_some_and(|h| verify_password_hash(&body.password, h)) {
-        s.record_failure(&key);
+    if !check_password(&s, body.password, hash).await {
         return Err(AppError::unauthorized("Mot de passe incorrect"));
     }
-    s.clear_failures(&key);
+    s.throttle.succeeded(&limits);
     mark_verified(&s, user.session.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Before opening a protected download, which cannot ask for the fingerprint by itself.
+async fn verified(State(s): State<AppState>, su: SessionUser) -> AppResult<StatusCode> {
+    let (user, status) = su.open(&s, None).await?;
+    crate::routes::vault::require_verified(&status, &user)?;
     Ok(StatusCode::NO_CONTENT)
 }

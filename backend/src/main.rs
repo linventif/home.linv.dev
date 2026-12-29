@@ -1,30 +1,34 @@
 mod android;
 mod auth;
+mod backup;
 mod config;
 mod crypto;
 mod error;
 mod ics;
 mod mail;
+mod net;
 mod perms;
 mod push;
 mod routes;
 mod state;
+mod throttle;
 mod util;
 
-use std::{str::FromStr, time::Duration};
+use std::{net::SocketAddr, str::FromStr, time::Duration};
 
 use anyhow::Context;
 
 use axum::{
     Router,
     extract::{Request, State},
-    http::{HeaderName, HeaderValue, header},
+    http::{HeaderName, HeaderValue, Method, header},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::get,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tower_http::{
+    catch_panic::CatchPanicLayer,
     compression::CompressionLayer,
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
@@ -43,12 +47,17 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let config = Config::from_env()?;
+    let args: Vec<String> = std::env::args().collect();
+    // Before opening the database, which is about to be replaced.
+    if args.get(1).map(String::as_str) == Some("restore") {
+        return backup::restore(&config, args.get(2).map(String::as_str)).await;
+    }
+
     let db = open_db(&config.database_url).await?;
     sqlx::migrate!("./migrations").run(&db).await?;
 
     // Commande de secours (accès root au serveur) : `home-hub reset-passkeys <identifiant>`
     // supprime les passkeys d'un compte pour qu'il puisse se reconnecter par mot de passe.
-    let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("reset-passkeys") {
         let username = args.get(2).context("usage : home-hub reset-passkeys <identifiant>")?;
         let r = sqlx::query("DELETE FROM passkeys WHERE user_id = (SELECT id FROM users WHERE username = ? COLLATE NOCASE)")
@@ -77,7 +86,14 @@ async fn main() -> anyhow::Result<()> {
     spawn_background_jobs(state.clone());
 
     let mut app = Router::new()
-        .nest("/api", routes::api_router().layer(middleware::from_fn_with_state(state.clone(), log_requests)))
+        .nest(
+            "/api",
+            routes::api_router()
+                // One request that goes wrong must not take the others with it.
+                .layer(CatchPanicLayer::custom(|_: Box<dyn std::any::Any + Send>| error::AppError::internal("panic").into_response()))
+                .layer(middleware::from_fn_with_state(state.clone(), same_origin))
+                .layer(middleware::from_fn_with_state(state.clone(), log_requests)),
+        )
         .route("/.well-known/assetlinks.json", get(android::asset_links))
         .with_state(state.clone());
 
@@ -117,7 +133,7 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!("hub en écoute sur http://{} (public : {})", config.bind, config.public_url);
-    axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown_signal()).await?;
     Ok(())
 }
 
@@ -144,6 +160,8 @@ async fn bootstrap_admin(s: &AppState) -> anyhow::Result<()> {
         tracing::warn!("aucun utilisateur : définis ADMIN_PASSWORD pour pouvoir te connecter");
         return Ok(());
     }
+    // Everyone can read this one in the project.
+    anyhow::ensure!(c.admin_password.as_deref() != Some("change-moi-vite"), "choisis ton propre ADMIN_PASSWORD dans .env, celui de l'exemple est public");
     let err = |e: error::AppError| anyhow::anyhow!(e.message);
     let username = util::normalize_username(&c.admin_username).map_err(err)?;
     let email = c.admin_email.as_deref().map(util::normalize_email).transpose().map_err(err)?;
@@ -164,7 +182,15 @@ async fn bootstrap_admin(s: &AppState) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Runs one step of a background job by itself: if it stops on a bug, the job still goes on.
+async fn step(name: &str, work: impl Future<Output = ()> + Send + 'static) {
+    if let Err(e) = tokio::spawn(work).await {
+        tracing::error!("{name}: {e}");
+    }
+}
+
 fn spawn_background_jobs(state: AppState) {
+    backup::spawn(state.clone());
     // Calendriers externes : toutes les 30 minutes (première passe 1 min après le démarrage).
     let s = state.clone();
     tokio::spawn(async move {
@@ -172,7 +198,8 @@ fn spawn_background_jobs(state: AppState) {
         let mut tick = tokio::time::interval(Duration::from_secs(30 * 60));
         loop {
             tick.tick().await;
-            routes::calendar::sync_all_feeds(&s).await;
+            let s = s.clone();
+            step("calendar feeds", async move { routes::calendar::sync_all_feeds(&s).await }).await;
         }
     });
     // Notifications planifiées : retards de voiture et rappels d'agenda (toutes les minutes).
@@ -181,8 +208,9 @@ fn spawn_background_jobs(state: AppState) {
         let mut tick = tokio::time::interval(Duration::from_secs(60));
         loop {
             tick.tick().await;
-            routes::cars::notify_late_returns(&s2).await;
-            routes::calendar::notify_reminders(&s2).await;
+            let (cars, agenda) = (s2.clone(), s2.clone());
+            step("late cars", async move { routes::cars::notify_late_returns(&cars).await }).await;
+            step("reminders", async move { routes::calendar::notify_reminders(&agenda).await }).await;
         }
     });
     // Nettoyage des sessions / codes expirés et de l'historique d'activité (> 1 an).
@@ -190,21 +218,50 @@ fn spawn_background_jobs(state: AppState) {
         let mut tick = tokio::time::interval(Duration::from_secs(3600));
         loop {
             tick.tick().await;
-            let now = util::now();
-            let _ = sqlx::query("DELETE FROM sessions WHERE expires_at < ?").bind(now).execute(&state.db).await;
-            let _ = sqlx::query("DELETE FROM email_codes WHERE expires_at < ?").bind(now).execute(&state.db).await;
-            routes::devices::cleanup(&state).await;
-            routes::clips::cleanup(&state).await;
-            let _ = sqlx::query("DELETE FROM sent_notifications WHERE sent_at < ?")
-                .bind(now - chrono::Duration::days(30))
-                .execute(&state.db)
-                .await;
-            let _ = sqlx::query("DELETE FROM activity WHERE created_at < ?")
-                .bind(now - chrono::Duration::days(365))
-                .execute(&state.db)
-                .await;
+            let state = state.clone();
+            step("cleanup", async move { cleanup(&state).await }).await;
         }
     });
+}
+
+async fn cleanup(state: &AppState) {
+    let now = util::now();
+    let _ = sqlx::query("DELETE FROM sessions WHERE expires_at < ?").bind(now).execute(&state.db).await;
+    let _ = sqlx::query("DELETE FROM email_codes WHERE expires_at < ?").bind(now).execute(&state.db).await;
+    let _ = sqlx::query("DELETE FROM api_tokens WHERE COALESCE(last_used_at, created_at) < ?")
+        .bind(now - chrono::Duration::days(auth::TOKEN_IDLE_DAYS))
+        .execute(&state.db)
+        .await;
+    let _ = sqlx::query("DELETE FROM sent_notifications WHERE sent_at < ?")
+        .bind(now - chrono::Duration::days(30))
+        .execute(&state.db)
+        .await;
+    let _ = sqlx::query("DELETE FROM activity WHERE created_at < ?")
+        .bind(now - chrono::Duration::days(365))
+        .execute(&state.db)
+        .await;
+    routes::devices::cleanup(state).await;
+    routes::clips::cleanup(state).await;
+}
+
+/// Refuses changes asked by another site, which the browser would send with the member's session. Scripts have no
+/// `Origin` and no session either.
+async fn same_origin(State(s): State<AppState>, req: Request, next: Next) -> Response {
+    let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    if !reads && !allowed_origin(&s.config, req.headers()) {
+        return error::AppError::forbidden("Demande venue d'un autre site").into_response();
+    }
+    next.run(req).await
+}
+
+fn allowed_origin(c: &Config, headers: &axum::http::HeaderMap) -> bool {
+    let get = |name| headers.get(name).and_then(|v: &HeaderValue| v.to_str().ok());
+    let Some(origin) = get(header::ORIGIN) else {
+        return !matches!(get(HeaderName::from_static("sec-fetch-site")), Some("cross-site" | "same-site"));
+    };
+    let Ok(origin) = origin.parse::<Url>() else { return false };
+    let host = origin.host_str().map(|h| origin.port().map_or_else(|| h.to_string(), |p| format!("{h}:{p}")));
+    std::iter::once(&c.public_url).chain(&c.extra_origins).any(|known| known.origin() == origin.origin()) || (host.is_some() && host.as_deref() == get(header::HOST))
 }
 
 /// Journal des dernières requêtes d'API (consultable dans l'admin, pour le debug).
@@ -252,4 +309,28 @@ async fn shutdown_signal() {
     let term = std::future::pending::<()>();
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
     tracing::info!("arrêt demandé");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_our_own_pages_may_change_things() {
+        let mut config = Config::from_env().unwrap();
+        config.public_url = "https://home.example".parse().unwrap();
+        config.extra_origins = vec!["http://localhost:5173".parse().unwrap()];
+        let ask = |pairs: &[(&'static str, &'static str)]| {
+            let headers = pairs.iter().map(|(k, v)| (HeaderName::from_static(k), HeaderValue::from_static(v))).collect();
+            allowed_origin(&config, &headers)
+        };
+        assert!(ask(&[]), "script");
+        assert!(ask(&[("origin", "https://home.example"), ("host", "app:8080")]));
+        assert!(ask(&[("origin", "http://localhost:5173")]));
+        assert!(ask(&[("origin", "http://192.168.1.4:8080"), ("host", "192.168.1.4:8080")]), "straight from the home network");
+        assert!(!ask(&[("origin", "https://other.home.example"), ("host", "home.example")]));
+        assert!(!ask(&[("origin", "https://evil.example"), ("host", "home.example")]));
+        assert!(!ask(&[("origin", "null"), ("host", "home.example")]));
+        assert!(!ask(&[("sec-fetch-site", "same-site")]));
+    }
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { CheckCheck, Pause, Play, Trash2 } from 'lucide-react';
+import { useConfirm } from '../components/confirm';
 import { del, get, patch, post } from '../lib/api';
 import { CHORE_KEYS, choreDate, choreIsDue, sortChores, useChores } from '../lib/chores';
 import { fmt } from '../lib/format';
@@ -73,6 +74,7 @@ export default function Chores() {
 const FREQUENCIES: Record<ChoreFrequency, string> = { daily: 'Tous les jours', weekly: 'Toutes les semaines', monthly: 'Tous les mois' };
 
 function ChoreModal({ chore, today, onClose }: { chore: Chore | null; today: string; onClose: () => void }) {
+	const ask = useConfirm();
 	const members = useMembers();
 	const [title, setTitle] = useState(chore?.title ?? '');
 	const [frequency, setFrequency] = useState<ChoreFrequency>(chore?.frequency ?? 'daily');
@@ -112,7 +114,7 @@ function ChoreModal({ chore, today, onClose }: { chore: Chore | null; today: str
 				</details>
 				<p className="text-sm text-base-content/60 mt-3">Quand tu coches « Fait », la prochaine échéance est calculée automatiquement. Les autres voient qui s'en est occupé.</p>
 				<button className="btn btn-primary mt-3" disabled={pending}>{save.isPending && <span className="loading loading-spinner loading-sm" />} Enregistrer</button>
-				{chore && <div className="flex gap-2 flex-wrap mt-3"><button type="button" className="btn btn-sm btn-soft flex-1" disabled={pending} onClick={() => pause.mutate()}>{chore.paused ? <Play size={16} /> : <Pause size={16} />}{chore.paused ? 'Reprendre' : 'Mettre en pause'}</button><button type="button" className="btn btn-sm btn-ghost text-error" disabled={pending} onClick={() => confirm(`Supprimer la tâche récurrente « ${chore.title} » ? Les actions déjà notées resteront dans le journal.`) && remove.mutate()}><Trash2 size={16} /> Supprimer</button></div>}
+				{chore && <div className="flex gap-2 flex-wrap mt-3"><button type="button" className="btn btn-sm btn-soft flex-1" disabled={pending} onClick={() => pause.mutate()}>{chore.paused ? <Play size={16} /> : <Pause size={16} />}{chore.paused ? 'Reprendre' : 'Mettre en pause'}</button><button type="button" className="btn btn-sm btn-ghost text-error" disabled={pending} onClick={() => ask(`Supprimer la tâche récurrente « ${chore.title} » ? Les actions déjà notées resteront dans le journal.`, () => remove.mutate())}><Trash2 size={16} /> Supprimer</button></div>}
 			</form>
 			{chore && <details className="mt-4 border-t border-base-300 pt-3" onToggle={(event) => setHistory(event.currentTarget.open)}><summary className="cursor-pointer text-sm font-medium">Historique</summary>{history && <ChoreHistory id={chore.id} />}</details>}
 		</Modal>

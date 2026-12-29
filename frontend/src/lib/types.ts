@@ -1,3 +1,5 @@
+import type { OutsideKind, RoofKind, RoomId } from '../home/model';
+
 export type Role = 'admin' | 'member';
 
 export interface Me {
@@ -9,16 +11,37 @@ export interface Me {
 	role: Role;
 	has_password: boolean;
 	passkeys: number;
-	calendar_token: string;
+	/** `null` while the app is locked. */
+	calendar_token: string | null;
 	group: 'family' | 'extended';
 	relation: string | null;
 	avatar_at: string | null;
+	/** Chosen drawing, see components/Face.tsx. */
+	face: string | null;
 	/** Sections accessibles : cars, agenda, shopping, inventory, notes, issues, share, vault, house, chores, rules. */
 	features: string[];
+	house: HouseConfig;
+	/** Icon this person picked, `null` to follow the house. */
+	icon: string | null;
 	locked: boolean;
 	must_add_passkey: boolean;
 	lock_minutes: number | null;
 	require_passkey: boolean;
+}
+
+/** Set by the admin, the same for everyone. */
+export interface HouseConfig {
+	rooms: RoomId[];
+	roof: RoofKind;
+	/** Connected equipment that exists here. */
+	equipment: OutsideKind[];
+	/** Name of the home screen drawing, see home/styles.ts. */
+	style: string;
+	has_cars: boolean;
+	/** The admin has been through the first setup. */
+	ready: boolean;
+	/** Icon for everyone, `null` to follow the seasons. */
+	icon: string | null;
 }
 
 export interface Member {
@@ -29,6 +52,7 @@ export interface Member {
 	group: 'family' | 'extended';
 	relation: string | null;
 	avatar_at: string | null;
+	face: string | null;
 }
 
 export type ChoreFrequency = 'daily' | 'weekly' | 'monthly';
@@ -103,6 +127,8 @@ export interface Car {
 	plate: string | null;
 	color: string;
 	is_electric: boolean;
+	/** Drawing of the car, see components/CarShape.tsx. */
+	shape: string | null;
 	seats: number | null;
 	mileage: number | null;
 	notes: string | null;
@@ -288,6 +314,16 @@ export interface Dashboard {
 	expiring: InventoryItem[];
 	low_stock: InventoryItem[];
 	activity: Activity[];
+	chat: { unread: number; last: ChatMessage | null } | null;
+}
+
+export interface ChatMessage {
+	id: number;
+	user_id: string | null;
+	user_name: string | null;
+	user_color: string | null;
+	body: string;
+	created_at: string;
 }
 
 export interface PoolReading {

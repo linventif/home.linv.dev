@@ -21,6 +21,8 @@ use crate::{
 };
 
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
+/// All shared files together: a full disk would stop the whole house.
+const MAX_TOTAL_BYTES: i64 = 5 * 1024 * 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 20_000;
 
 /// Types affichés tels quels dans la page. Tout le reste (dont SVG/HTML) est servi en pièce jointe.
@@ -105,6 +107,9 @@ async fn upload(State(s): State<AppState>, u: CurrentUser, mut form: Multipart) 
     let id = new_id();
     tokio::fs::create_dir_all(&s.config.upload_dir).await.map_err(AppError::internal)?;
     let path = s.config.upload_dir.join(&id);
+
+    let used: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(size), 0) FROM clips WHERE kind = 'file'").fetch_one(&s.db).await?;
+    crate::ensure!(used < MAX_TOTAL_BYTES, "Le partage est plein : supprime d'abord quelques fichiers");
 
     let mut caption: Option<String> = None;
     let mut saved: Option<(String, String, usize)> = None;
@@ -196,9 +201,12 @@ struct UpdateInput {
     text: Option<String>,
 }
 
-async fn update(State(s): State<AppState>, _u: CurrentUser, Path(id): Path<String>, Json(b): Json<UpdateInput>) -> AppResult<Json<Clip>> {
+async fn update(State(s): State<AppState>, u: CurrentUser, Path(id): Path<String>, Json(b): Json<UpdateInput>) -> AppResult<Json<Clip>> {
     let c = fetch(&s, &id).await?;
     if let Some(t) = &b.text {
+        if c.created_by.as_deref() != Some(u.id.as_str()) && !u.is_admin() {
+            return Err(AppError::forbidden("Seul l'auteur ou un admin peut modifier ce texte"));
+        }
         crate::ensure!(t.chars().count() <= MAX_TEXT_CHARS, "Texte trop long");
         crate::ensure!(c.kind == "file" || !t.trim().is_empty(), "Le texte ne peut pas être vide");
     }

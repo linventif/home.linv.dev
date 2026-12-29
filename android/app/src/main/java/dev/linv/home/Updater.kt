@@ -88,7 +88,7 @@ object Updater {
                 throw IOException("APK incomplet")
             }
         }
-        if (MainActivity.inUse) return
+        if (HubActivity.inUse) return
         Log.i(TAG, "installation de la version $version")
         install(context, apk)
     }
@@ -157,6 +157,8 @@ object Updater {
 
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        // Seasons change even when nobody opens the app.
+        if (!HubActivity.inUse) AppIcon.apply(applicationContext)
         try {
             Updater.run(applicationContext)
             Result.success()

@@ -28,7 +28,7 @@ export function PushPrompt() {
 					{blocked ? `Autorise les notifications pour Maison dans les réglages de ton ${isNativeApp ? 'téléphone' : 'navigateur'}, puis reviens ici.`
 						: needsInstallation ? 'Dans Safari, touche Partager puis « Sur l’écran d’accueil ». Ouvre ensuite Maison depuis son icône pour activer les notifications.'
 							: unavailable ? 'Ouvre Maison dans un navigateur compatible pour activer les notifications. Tu peux aussi retrouver ces réglages dans ton profil.'
-								: 'Sois prévenu des signalements et des rappels, même quand l’appli est fermée.'}
+								: 'Sois prévenu quand quelque chose t’attend, même quand l’appli est fermée.'}
 				</p>
 				{subscription.isError && <p role="alert" className="text-sm text-warning">Impossible de vérifier les notifications sur cet appareil.</p>}
 				<div className="flex flex-wrap gap-2">

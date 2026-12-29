@@ -57,8 +57,7 @@ async fn subscribe(
         .parse()
         .map_err(|_| AppError::bad_request("Abonnement invalide"))?;
     crate::ensure!(
-        url.scheme() == "https"
-            && url.host_str().is_some()
+        crate::net::is_push_server(&url)
             && url.username().is_empty()
             && url.password().is_none()
             && b.endpoint.len() <= 4096,
@@ -83,11 +82,11 @@ async fn subscribe(
         .get(USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .map(|v| v.chars().take(300).collect::<String>());
-    // Un même navigateur peut changer de compte : l'abonnement suit l'utilisateur connecté.
+    // Un même navigateur peut changer de compte : l'abonnement suit la session, et s'arrête avec elle.
     sqlx::query(
-        "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent, created_at, session) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
-           user_agent = excluded.user_agent",
+           user_agent = excluded.user_agent, session = excluded.session",
     )
     .bind(new_id())
     .bind(&u.id)
@@ -96,6 +95,7 @@ async fn subscribe(
     .bind(&b.keys.auth)
     .bind(ua)
     .bind(now())
+    .bind(&u.session)
     .execute(&s.db)
     .await?;
     Ok(StatusCode::NO_CONTENT)

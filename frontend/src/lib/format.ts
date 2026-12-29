@@ -128,6 +128,8 @@ export function fileSize(bytes: number | null): string {
 
 export const DEVICE_KINDS: Record<string, { label: string; emoji: string }> = {
 	pool: { label: 'Piscine', emoji: '🏊' },
+	garden: { label: 'Potager, arrosage', emoji: '🌱' },
+	solar: { label: 'Panneaux solaires', emoji: '☀️' },
 	sensor: { label: 'Capteur', emoji: '🌡️' },
 	switch: { label: 'Prise / relais', emoji: '🔌' },
 	light: { label: 'Lumière', emoji: '💡' },

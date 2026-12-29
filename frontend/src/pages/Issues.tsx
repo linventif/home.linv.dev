@@ -8,21 +8,17 @@ import { uploadIssuePhotos } from '../lib/image';
 import { errorMessage } from '../lib/api';
 import { useToast } from '../components/toast';
 import { get, post } from '../lib/api';
-import { ISSUE_CATEGORIES, PRIORITIES, STATUSES, ago } from '../lib/format';
+import { ISSUE_CATEGORIES, STATUSES, ago } from '../lib/format';
 import { useAction, useMe, useMembers } from '../lib/hooks';
 import type { Issue } from '../lib/types';
-import { Avatar, Empty, ErrorBox, Fab, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { Avatar, Empty, ErrorBox, Fab, Field, Loading, Modal, More, PageHeader } from '../components/ui';
 
-/** Raccourcis : un signalement en deux tapotements. */
+/** Shortcuts for the most common ones. */
 const PRESETS: { title: string; category: string; location?: string }[] = [
-	{ title: 'Cuisine pas rangée', category: 'kitchen', location: 'Cuisine' },
+	{ title: 'Ampoule grillée', category: 'breakdown' },
+	{ title: 'Ça fuit', category: 'breakdown' },
 	{ title: 'Vaisselle qui traîne', category: 'kitchen', location: 'Cuisine' },
 	{ title: 'Poubelles à sortir', category: 'cleaning' },
-	{ title: 'Salle de bain sale', category: 'bathroom', location: 'Salle de bain' },
-	{ title: 'Plus de papier toilette', category: 'supplies' },
-	{ title: 'Linge à étendre', category: 'cleaning' },
-	{ title: 'Ampoule grillée', category: 'breakdown' },
-	{ title: 'Piscine à nettoyer', category: 'pool', location: 'Piscine' },
 ];
 
 export default function Issues() {
@@ -42,7 +38,7 @@ export default function Issues() {
 
 	return (
 		<>
-			<PageHeader title="Signalements" subtitle="Ce qui doit être fait ou réparé à la maison" />
+			<PageHeader title="Soucis" subtitle="Ce qui est cassé ou à régler à la maison" />
 			<div role="tablist" className="tabs tabs-box mb-4 w-fit">
 				<button role="tab" className={`tab ${status === 'open' ? 'tab-active' : ''}`} onClick={() => setStatus('open')}>
 					À faire
@@ -54,7 +50,7 @@ export default function Issues() {
 			{issues.isPending && <Loading />}
 			{issues.isError && <ErrorBox error={issues.error} retry={() => issues.refetch()} />}
 			{issues.data?.length === 0 && (
-				<Empty icon={status === 'open' ? '✨' : '📭'} title={status === 'open' ? 'Rien à signaler, la maison est au top !' : 'Aucun signalement réglé'} />
+				<Empty icon={status === 'open' ? '✨' : '📭'} title={status === 'open' ? 'Aucun souci, tout va bien !' : 'Rien de réglé pour l’instant'} />
 			)}
 			<ul className="flex flex-col gap-2">
 				{issues.data?.map((i) => (
@@ -63,7 +59,7 @@ export default function Issues() {
 					</li>
 				))}
 			</ul>
-			<Fab onClick={() => setCreating(true)} label="Signaler un problème" />
+			<Fab onClick={() => setCreating(true)} label="Signaler un souci" />
 			{creating && <IssueFormModal onClose={() => setCreating(false)} />}
 		</>
 	);
@@ -116,7 +112,7 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 	const [category, setCategory] = useState('other');
 	const [location, setLocation] = useState('');
 	const [description, setDescription] = useState('');
-	const [priority, setPriority] = useState('normal');
+	const [urgent, setUrgent] = useState(false);
 	const [assigned, setAssigned] = useState('');
 	const [photos, setPhotos] = useState<File[]>([]);
 	const qc = useQueryClient();
@@ -124,19 +120,19 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 
 	const create = useAction(
 		async () => {
-			const issue = await post<{ id: string }>('/issues', { title, category, location, description, priority, assigned_to: assigned || null });
+			const issue = await post<{ id: string }>('/issues', { title, category, location, description, priority: urgent ? 'high' : 'normal', assigned_to: assigned || null });
 			if (photos.length) {
 				try {
 					await uploadIssuePhotos(issue.id, photos);
 				} catch (e) {
-					toast(`Signalement créé, mais photo non envoyée : ${errorMessage(e)}`, 'error');
+					toast(`Souci signalé, mais la photo n’est pas partie : ${errorMessage(e)}`, 'error');
 				}
 			}
 			return issue;
 		},
 		{
 			invalidate: [['issues'], ['dashboard'], ['activity']],
-			success: 'Signalement envoyé',
+			success: 'C’est signalé, merci !',
 			onSuccess: () => {
 				qc.invalidateQueries({ queryKey: ['issues'] });
 				onClose();
@@ -145,7 +141,7 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 	);
 
 	return (
-		<Modal open onClose={onClose} title="Signaler un problème">
+		<Modal open onClose={onClose} title="Signaler un souci">
 			<form
 				className="flex flex-col gap-1"
 				onSubmit={(e) => {
@@ -153,64 +149,55 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 					create.mutate();
 				}}
 			>
-				<Field label="Photos du problème">
-					<div className="rounded-box border-2 border-dashed border-primary/40 bg-primary/5 p-4">
-						{photos.length === 0 && (
-							<div className="flex items-start gap-3 mb-3">
-								<Camera size={28} className="shrink-0 text-primary" aria-hidden="true" />
-								<div>
-									<p className="text-base font-semibold">Ajoute une photo du problème</p>
-									<p className="text-sm text-base-content/70">Une photo aide à comprendre ce qu’il faut faire ou réparer.</p>
-								</div>
-							</div>
-						)}
-						<PhotoPicker files={photos} onChange={setPhotos} />
+				<div className="rounded-box border-2 border-dashed border-primary/40 bg-primary/5 p-4">
+					{photos.length === 0 && (
+						<p className="flex items-center gap-3 mb-3 text-base font-semibold">
+							<Camera size={26} className="shrink-0 text-primary" aria-hidden="true" /> Une photo, si tu peux
+						</p>
+					)}
+					<PhotoPicker files={photos} onChange={setPhotos} />
+				</div>
+				<Field label="C’est quoi le souci ?">
+					<input className="input input-lg w-full" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Le robinet de la cuisine fuit" />
+				</Field>
+				{!title && (
+					<div className="flex flex-wrap gap-2 mt-1">
+						{PRESETS.map((p) => (
+							<button
+								key={p.title}
+								type="button"
+								className="btn btn-sm rounded-full"
+								onClick={() => {
+									setTitle(p.title);
+									setCategory(p.category);
+									setLocation(p.location ?? '');
+								}}
+							>
+								{ISSUE_CATEGORIES[p.category]?.emoji} {p.title}
+							</button>
+						))}
 					</div>
-				</Field>
-				<div className="flex flex-wrap gap-1.5 my-3">
-					{PRESETS.map((p) => (
-						<button
-							key={p.title}
-							type="button"
-							className={`btn btn-xs rounded-full ${title === p.title ? 'btn-primary' : 'btn-soft'}`}
-							onClick={() => {
-								setTitle(p.title);
-								setCategory(p.category);
-								setLocation(p.location ?? '');
-							}}
-						>
-							{ISSUE_CATEGORIES[p.category]?.emoji} {p.title}
-						</button>
-					))}
-				</div>
-				<Field label="Quel est le problème ?">
-					<input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Décris en quelques mots" />
-				</Field>
-				<div className="grid grid-cols-2 gap-3">
-					<Field label="Catégorie">
-						<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
-							{Object.entries(ISSUE_CATEGORIES).map(([k, v]) => (
-								<option key={k} value={k}>
-									{v.emoji} {v.label}
-								</option>
-							))}
-						</select>
-					</Field>
-					<Field label="Urgence">
-						<select className="select w-full" value={priority} onChange={(e) => setPriority(e.target.value)}>
-							{Object.entries(PRIORITIES).map(([k, v]) => (
-								<option key={k} value={k}>
-									{v.label}
-								</option>
-							))}
-						</select>
-					</Field>
-				</div>
-				<div className="grid grid-cols-2 gap-3">
-					<Field label="Où ?">
-						<input className="input w-full" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Cuisine, garage…" />
-					</Field>
-					<Field label="Pour qui ?">
+				)}
+				<label className="flex items-center gap-3 cursor-pointer min-h-12 mt-2">
+					<input type="checkbox" className="checkbox checkbox-error" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
+					<span className="text-base">C’est urgent</span>
+				</label>
+				<More>
+					<div className="grid grid-cols-2 gap-3">
+						<Field label="Où ?">
+							<input className="input w-full" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Cuisine, garage…" />
+						</Field>
+						<Field label="Quel genre ?">
+							<select className="select w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
+								{Object.entries(ISSUE_CATEGORIES).map(([k, v]) => (
+									<option key={k} value={k}>
+										{v.emoji} {v.label}
+									</option>
+								))}
+							</select>
+						</Field>
+					</div>
+					<Field label="Qui peut s’en occuper ?">
 						<select className="select w-full" value={assigned} onChange={(e) => setAssigned(e.target.value)}>
 							<option value="">Personne en particulier</option>
 							{members.data?.map((m) => (
@@ -220,11 +207,11 @@ export function IssueFormModal({ onClose }: { onClose: () => void }) {
 							))}
 						</select>
 					</Field>
-				</div>
-				<Field label="Détails (facultatif)">
-					<textarea className="textarea w-full" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
-				</Field>
-				<button className="btn btn-primary mt-4" disabled={create.isPending}>
+					<Field label="Détails">
+						<textarea className="textarea w-full" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+					</Field>
+				</More>
+				<button className="btn btn-primary btn-lg mt-4" disabled={create.isPending}>
 					{create.isPending && <span className="loading loading-spinner loading-sm" />} {create.isPending && photos.length ? 'Envoi des photos…' : 'Signaler'}
 				</button>
 			</form>

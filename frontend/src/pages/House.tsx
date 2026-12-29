@@ -7,7 +7,8 @@ import { get } from '../lib/api';
 import { ago, fmt } from '../lib/format';
 import type { Device, HomeOverview, PoolReading } from '../lib/types';
 import { DeviceCard } from '../components/DeviceCard';
-import { IotAlerts, useIotAlerts } from '../components/IotAlerts';
+import { useIotAlerts } from '../lib/inbox';
+import { IotAlerts } from '../components/IotAlerts';
 import { Empty, ErrorBox, Loading, PageHeader } from '../components/ui';
 
 const MODE: Record<string, string> = { AUTO: 'Automatique', ON: 'Forcée allumée', OFF: 'Forcée éteinte' };
@@ -80,7 +81,7 @@ export default function House() {
 			)}
 			{home.data && !home.data.iot_configured && devices.data?.length === 0 && (
 				<Empty icon="🔌" title="Aucun appareil connecté">
-					<p className="text-sm">Un admin peut enregistrer un appareil dans Admin → Appareils.</p>
+					<p className="text-sm">Un admin peut enregistrer un appareil dans Réglages → Appareils.</p>
 				</Empty>
 			)}
 			{home.data?.iot_configured && (

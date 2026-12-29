@@ -7,6 +7,8 @@ import { fmt } from '../lib/format';
 import { CAR_PRIORITIES } from '../lib/carPriority';
 import { useAction, useMe } from '../lib/hooks';
 import type { Trip } from '../lib/types';
+import { cancelQuestion } from './CarCard';
+import { useConfirm } from './confirm';
 import { Avatar, ErrorBox, Loading, Modal } from './ui';
 import { CarEnergyStatus } from './CarEnergyStatus';
 
@@ -21,6 +23,7 @@ export function TripPriority({ priority }: { priority: Trip['priority'] }) {
 /** Une fiche commune à l'agenda, aux voitures et aux liens de notification. */
 export function TripModal({ tripId, onClose }: { tripId: string; onClose: () => void }) {
 	const me = useMe().data!;
+	const ask = useConfirm();
 	const [linkedTrip, setLinkedTrip] = useState<{ source: string; id: string } | null>(null);
 	const activeId = linkedTrip?.source === tripId ? linkedTrip.id : tripId;
 	const trip = useQuery({ queryKey: ['trip', activeId], queryFn: () => get<Trip>(`/trips/${encodeURIComponent(activeId)}`), refetchInterval: 30_000 });
@@ -45,15 +48,12 @@ export function TripModal({ tripId, onClose }: { tripId: string; onClose: () => 
 						<dt className="text-base-content/60">Retour prévu</dt>
 						<dd>{t.end_at ? fmt(t.end_at, 'EEEE d MMMM yyyy à HH:mm') : 'Non précisé'}</dd>
 						{t.returned_at && <><dt className="text-base-content/60">Rendue</dt><dd>{fmt(t.returned_at, 'EEEE d MMMM yyyy à HH:mm')}</dd></>}
-						<dt className="text-base-content/60">Motif</dt>
-						<dd className="whitespace-pre-wrap break-words">{t.reason || 'Motif non renseigné'}</dd>
+						<dt className="text-base-content/60">Pour</dt>
+						<dd className="whitespace-pre-wrap break-words">{t.reason || 'Non précisé'}</dd>
 						<dt className="text-base-content/60">Priorité</dt>
 						<dd><TripPriority priority={t.priority} /></dd>
 					</dl>
-					<p className="flex items-start gap-2 text-sm">
-						<Bus size={17} className="shrink-0 mt-0.5" aria-hidden="true" />
-						{t.public_transport_impossible ? 'Transports en commun impossibles' : 'Aucune impossibilité de transports en commun signalée'}
-					</p>
+					{t.public_transport_impossible && <p className="flex items-start gap-2 text-sm"><Bus size={17} className="shrink-0 mt-0.5" aria-hidden="true" /> Impossible en transports en commun</p>}
 					{t.destination && <p className="flex items-start gap-2 text-sm"><MapPin size={17} className="shrink-0 mt-0.5" aria-hidden="true" /><span className="whitespace-pre-wrap break-words">{t.destination}</span></p>}
 					{t.note && <div className="text-sm"><p className="font-medium mb-1">Notes</p><p className="whitespace-pre-wrap break-words text-base-content/80">{t.note}</p></div>}
 					{t.status === 'done' && (t.km_end != null || t.charge_status || t.fuel_full != null || t.fuel_low) && (
@@ -71,7 +71,7 @@ export function TripModal({ tripId, onClose }: { tripId: string; onClose: () => 
 					)}
 					<div className="flex flex-wrap gap-2 mt-1">
 						<Link to={`/cars/${t.car_id}`} className="btn btn-primary flex-1" onClick={onClose}>Voir la voiture</Link>
-						{canCancel && <button className="btn btn-error btn-soft" disabled={cancel.isPending} onClick={() => confirm(`Annuler ${t.user_id === me.id ? 'ta réservation' : `la réservation de ${t.user_name}`} de ${t.car_name} ?`) && cancel.mutate()}><X size={16} /> Annuler la réservation</button>}
+						{canCancel && <button className="btn btn-error btn-soft" disabled={cancel.isPending} onClick={() => ask(cancelQuestion(t, me.id), () => cancel.mutate(), { yes: 'Oui, annuler', no: 'Non, la garder' })}><X size={16} /> Annuler la réservation</button>}
 					</div>
 				</div>
 			)}

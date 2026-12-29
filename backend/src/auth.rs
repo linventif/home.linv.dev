@@ -1,8 +1,8 @@
 //! Identification des requêtes : cookie de session (application) ou jeton d'API (`Authorization: Bearer`).
 
 use axum::{
-    extract::FromRequestParts,
-    http::{StatusCode, request::Parts},
+    extract::{FromRequestParts, OriginalUri},
+    http::{Method, StatusCode, request::Parts},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use chrono::{DateTime, Duration, Utc};
@@ -17,6 +17,10 @@ use crate::{
 
 pub const SESSION_COOKIE: &str = "hub_session";
 pub const API_TOKEN_PREFIX: &str = "hub_";
+/// However often it is used, a session ends one day.
+const SESSION_MAX_DAYS: i64 = 365;
+/// An API token nobody uses any more is one more key lying around.
+pub const TOKEN_IDLE_DAYS: i64 = 90;
 
 #[derive(Clone, Debug, Serialize, FromRow)]
 pub struct CurrentUser {
@@ -105,7 +109,10 @@ impl FromRequestParts<AppState> for SessionUser {
             .and_then(|h| h.to_str().ok())
             .and_then(|h| h.strip_prefix("Bearer "))
         {
-            // Jeton d'API : pas de verrou ni de vérification forte (il ne peut pas lire les secrets du coffre).
+            // Jeton d'API : ni verrou ni empreinte, donc rien de ce qui touche au compte, aux réglages ou au coffre.
+            if !token_may(&parts.method, &full_path(parts)) {
+                return Err(AppError::forbidden("Un jeton d'API n'a pas accès à cette fonction").with_code("session_only"));
+            }
             let user = from_api_token(state, token.trim()).await?;
             return Ok(SessionUser { user, status: SessionStatus::default() });
         }
@@ -122,10 +129,11 @@ impl FromRequestParts<AppState> for SessionUser {
                u.lock_minutes, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
                (SELECT value FROM settings WHERE key = 'require_passkey') AS require_passkey
              FROM sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0",
+             WHERE s.token_hash = ? AND s.expires_at > ? AND s.created_at > ? AND u.disabled = 0",
         )
         .bind(&hash)
         .bind(now())
+        .bind(now() - Duration::days(SESSION_MAX_DAYS))
         .fetch_optional(&state.db)
         .await?;
         let r = row.ok_or_else(|| AppError::unauthorized("Session expirée"))?;
@@ -170,20 +178,24 @@ impl FromRequestParts<AppState> for CurrentUser {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> AppResult<Self> {
-        let SessionUser { user, status } = SessionUser::from_request_parts(parts, state).await?;
+        let path = full_path(parts);
+        let session = SessionUser::from_request_parts(parts, state).await?;
+        Ok(session.open(state, crate::perms::feature_for_path(&path)).await?.0)
+    }
+}
+
+impl SessionUser {
+    /// Everything that can keep a member out: missing fingerprint, locked app, section closed to them.
+    pub async fn open(self, state: &AppState, feature: Option<&str>) -> AppResult<(CurrentUser, SessionStatus)> {
+        let SessionUser { user, status } = self;
         if status.must_add_passkey {
-            return Err(AppError::forbidden("Ajoute une passkey pour continuer").with_code("passkey_required"));
+            return Err(AppError::forbidden("Active ton empreinte pour continuer").with_code("passkey_required"));
         }
         if status.locked {
             return Err(AppError::new(StatusCode::LOCKED, "Appli verrouillée").with_code("locked"));
         }
-        // Entourage (groupe étendu) : seulement les sections autorisées.
-        if user.group == "extended" {
-            if let Some(feature) = crate::perms::feature_for_path(parts.uri.path()) {
-                if !crate::perms::extended_features(state).await?.iter().any(|f| f == feature) {
-                    return Err(AppError::forbidden("Cette section est réservée à la famille").with_code("forbidden_section"));
-                }
-            }
+        if let Some(feature) = feature {
+            crate::perms::check(state, &user.group, feature).await?;
         }
         // Activité (pour le verrou), écrite au plus toutes les 30 s.
         if let Some(hash) = &user.session {
@@ -191,8 +203,33 @@ impl FromRequestParts<AppState> for CurrentUser {
                 sqlx::query("UPDATE sessions SET active_at = ? WHERE token_hash = ?").bind(now()).bind(hash).execute(&state.db).await?;
             }
         }
-        Ok(user)
+        Ok((user, status))
     }
+}
+
+/// Path as asked by the client: a nested router only sees the end of it.
+fn full_path(parts: &Parts) -> String {
+    parts.extensions.get::<OriginalUri>().map_or_else(|| parts.uri.path(), |uri| uri.path()).to_string()
+}
+
+/// What a script may do with an API token.
+fn token_may(method: &Method, path: &str) -> bool {
+    let path = path.strip_prefix("/api").unwrap_or(path);
+    match path.split('/').nth(1).unwrap_or("") {
+        "account" | "admin" | "push" => false,
+        "auth" => path == "/auth/me",
+        "vault" => method == Method::GET,
+        _ => true,
+    }
+}
+
+/// Signs a member out everywhere, scripts included. `keep`: the session that asks for it.
+pub async fn revoke_access(state: &AppState, user_id: &str, keep: Option<&str>) -> AppResult<()> {
+    sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash IS NOT ?").bind(user_id).bind(keep).execute(&state.db).await?;
+    sqlx::query("DELETE FROM api_tokens WHERE user_id = ?").bind(user_id).execute(&state.db).await?;
+    // Phones subscribed by a version that did not tie them to a session.
+    sqlx::query("DELETE FROM push_subscriptions WHERE user_id = ? AND session IS NULL").bind(user_id).execute(&state.db).await?;
+    Ok(())
 }
 
 async fn from_api_token(state: &AppState, token: &str) -> AppResult<CurrentUser> {
@@ -229,6 +266,22 @@ impl FromRequestParts<AppState> for AdminUser {
             return Err(AppError::forbidden("Réservé aux administrateurs"));
         }
         Ok(AdminUser(user))
+    }
+}
+
+/// Admin who has just shown their fingerprint: for what gives access to everything at once.
+pub struct SureAdmin(pub CurrentUser);
+
+impl FromRequestParts<AppState> for SureAdmin {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> AppResult<Self> {
+        let (user, status) = SessionUser::from_request_parts(parts, state).await?.open(state, None).await?;
+        if !user.is_admin() {
+            return Err(AppError::forbidden("Réservé aux administrateurs"));
+        }
+        crate::routes::vault::require_verified(&status, &user)?;
+        Ok(SureAdmin(user))
     }
 }
 
@@ -278,4 +331,20 @@ pub async fn create_session(
 
 pub fn clear_session_cookie(jar: CookieJar) -> CookieJar {
     jar.remove(Cookie::build(SESSION_COOKIE).path("/").build())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_stay_away_from_accounts_and_settings() {
+        for path in ["/api/account/passkeys/start", "/api/account", "/api/admin/backup", "/api/auth/verify/password", "/api/auth/logout", "/api/push/subscribe"] {
+            assert!(!token_may(&Method::GET, path) && !token_may(&Method::POST, path), "{path}");
+        }
+        assert!(token_may(&Method::GET, "/api/vault") && !token_may(&Method::PATCH, "/api/vault/1"));
+        for path in ["/api/auth/me", "/api/cars", "/api/dashboard", "/api/devices/1/actions/on"] {
+            assert!(token_may(&Method::GET, path), "{path}");
+        }
+    }
 }

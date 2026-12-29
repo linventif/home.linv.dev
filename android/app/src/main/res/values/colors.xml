@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- base-100, base-content et primary de frontend/src/index.css. -->
-    <color name="surface">#FBFCFE</color>
-    <color name="on_surface">#1B2130</color>
-    <color name="brand">#4F46E5</color>
+    <!-- base-200, base-content et primary de frontend/src/index.css. -->
+    <color name="surface">#F8F1E5</color>
+    <color name="on_surface">#33241C</color>
+    <color name="brand">#1B62BD</color>
 </resources>

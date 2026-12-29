@@ -3,9 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router';
 import { ApiError } from './lib/api';
+import { ConfirmProvider } from './components/confirm';
 import { ToastProvider } from './components/toast';
+import { Broken } from './components/Broken';
 import App from './App';
 import { initPwa } from './lib/pwa';
+import { applyTheme } from './lib/theme';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -28,16 +31,21 @@ queryClient.getQueryCache().subscribe((ev) => {
 	if (err.code === 'locked' || err.code === 'passkey_required') queryClient.invalidateQueries({ queryKey: ['me'] });
 });
 
+applyTheme();
 initPwa();
 
 createRoot(document.getElementById('root')!).render(
 	<StrictMode>
-		<QueryClientProvider client={queryClient}>
-			<ToastProvider>
-				<BrowserRouter>
-					<App />
-				</BrowserRouter>
-			</ToastProvider>
-		</QueryClientProvider>
+		<Broken>
+			<QueryClientProvider client={queryClient}>
+				<ToastProvider>
+					<ConfirmProvider>
+						<BrowserRouter>
+							<App />
+						</BrowserRouter>
+					</ConfirmProvider>
+				</ToastProvider>
+			</QueryClientProvider>
+		</Broken>
 	</StrictMode>,
 );

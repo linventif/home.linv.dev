@@ -9,10 +9,10 @@ import { toJpeg, uploadJpeg } from '../lib/image';
 import type { Car, CarWithStatus } from '../lib/types';
 import { CarCard } from '../components/CarCard';
 import { CarReasonsModal } from '../components/CarReasonsModal';
-import { CarNotifications } from '../components/CarNotifications';
 import { TripModal } from '../components/TripModal';
 import { PhotoPicker } from '../components/PhotoPicker';
-import { ColorPicker, Empty, ErrorBox, Fab, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { CAR_SHAPES, CarPicture, carShape } from '../components/CarShape';
+import { Choice, ColorPicker, Empty, ErrorBox, Fab, Field, Loading, Modal, More, PageHeader } from '../components/ui';
 
 export default function Cars() {
 	const me = useMe().data!;
@@ -33,9 +33,8 @@ export default function Cars() {
 			<PageHeader
 				title="Voitures"
 				subtitle={cars.data && (out === 0 ? 'Toutes les voitures sont là' : `${out} voiture${out > 1 ? 's' : ''} sortie${out > 1 ? 's' : ''}`)}
-				action={me.role === 'admin' && <button className="btn btn-ghost btn-sm" onClick={() => setReasons(true)}><Settings2 size={16} /><span className="hidden sm:inline">Motifs et priorités</span><span className="sm:hidden">Priorités</span></button>}
+				action={me.role === 'admin' && <button className="btn btn-ghost btn-sm" onClick={() => setReasons(true)}><Settings2 size={16} />Priorités</button>}
 			/>
-			<CarNotifications />
 			{cars.isPending && <Loading />}
 			{cars.isError && <ErrorBox error={cars.error} retry={() => cars.refetch()} />}
 			{cars.data?.length === 0 && (
@@ -62,6 +61,7 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 	const [plate, setPlate] = useState(car?.plate ?? '');
 	const [color, setColor] = useState(car?.color ?? COLORS[0]!);
 	const [isElectric, setIsElectric] = useState(car?.is_electric ?? false);
+	const [shape, setShape] = useState(car?.shape ?? null);
 	const [mileage, setMileage] = useState(car?.mileage?.toString() ?? '');
 	const [seats, setSeats] = useState(car?.seats?.toString() ?? '');
 	const [notes, setNotes] = useState(car?.notes ?? '');
@@ -77,6 +77,7 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 				plate,
 				color,
 				is_electric: isElectric,
+				shape: shape ?? '',
 				mileage: mileage ? Number(mileage) : null,
 				seats: seats ? Number(seats) : null,
 				notes,
@@ -89,14 +90,14 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 			} catch (e) {
 				throw new Error(`Voiture enregistrée, mais la photo n'a pas été mise à jour : ${errorMessage(e)}. Tu peux réessayer.`);
 			} finally {
-				for (const queryKey of [['cars'], ['car'], ['dashboard']]) qc.invalidateQueries({ queryKey });
+				for (const queryKey of [['cars'], ['car'], ['dashboard'], ['me']]) qc.invalidateQueries({ queryKey });
 			}
 			return saved;
 		},
-		{ invalidate: [['cars'], ['car'], ['dashboard']], success: car ? 'Voiture mise à jour' : 'Voiture ajoutée', onSuccess: () => onClose() },
+		{ invalidate: [['cars'], ['car'], ['dashboard'], ['me']], success: car ? 'Voiture mise à jour' : 'Voiture ajoutée', onSuccess: () => onClose() },
 	);
 	return (
-		<Modal open={open} onClose={onClose} title={car ? `Modifier ${car.name}` : 'Nouvelle voiture'}>
+		<Modal open={open} onClose={onClose} title={car ? `Modifier ${car.name}` : 'Ajouter une voiture'}>
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
@@ -104,16 +105,27 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 				}}
 				className="flex flex-col gap-1"
 			>
-				<Field label="Nom">
+				<Field label="Son nom">
 					<input className="input w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Clio, la Twingo de Léa…" required autoFocus />
 				</Field>
-				<Field label="Motorisation">
-					<select className="select w-full" aria-label="Motorisation" value={isElectric ? 'electric' : 'fuel'} onChange={(e) => setIsElectric(e.target.value === 'electric')}>
-						<option value="fuel">Thermique (carburant)</option>
-						<option value="electric">Électrique</option>
-					</select>
+				<Choice label="Elle roule à" options={[{ value: 'fuel', label: 'Essence ou diesel' }, { value: 'electric', label: 'L’électricité' }]} value={isElectric ? 'electric' : 'fuel'} onChange={(v) => setIsElectric(v === 'electric')} />
+				<Field label="Son dessin dans le garage">
+					<div className="grid grid-cols-3 gap-2">
+						{Object.entries(CAR_SHAPES).map(([id, s]) => {
+							const on = id === carShape({ shape, is_electric: isElectric });
+							return (
+								<button key={id} type="button" aria-pressed={on} onClick={() => setShape(id)} className={`rounded-box border-2 px-2 pt-2 pb-1 text-sm font-medium ${on ? 'border-primary bg-primary/10' : 'border-base-300'}`}>
+									<CarPicture shape={id} color={color} className="w-full max-w-24 mx-auto" /> {s.label}
+								</button>
+							);
+						})}
+					</div>
 				</Field>
-				<Field label="Photo de la voiture">
+				<Field label="Sa couleur">
+					<ColorPicker value={color} onChange={setColor} colors={COLORS} />
+				</Field>
+				<More open={!!car && !!(car.photo_at || car.plate || car.seats || car.mileage || car.notes)}>
+				<Field label="Photo">
 					{car?.photo_at && !removePhoto && photo.length === 0 && (
 						<div className="relative mb-2">
 							<img src={`/api/cars/${car.id}/photo?v=${encodeURIComponent(car.photo_at)}`} alt={car.name} className="w-full max-h-48 object-cover rounded-lg" />
@@ -133,15 +145,13 @@ export function CarFormModal({ open, onClose, car }: { open: boolean; onClose: (
 						<input type="number" inputMode="numeric" className="input w-full" value={seats} onChange={(e) => setSeats(e.target.value)} min={1} max={9} />
 					</Field>
 				</div>
-				<Field label="Kilométrage actuel">
+				<Field label="Kilomètres au compteur">
 					<input type="number" inputMode="numeric" className="input w-full" value={mileage} onChange={(e) => setMileage(e.target.value)} min={0} />
-				</Field>
-				<Field label="Couleur">
-					<ColorPicker value={color} onChange={setColor} colors={COLORS} />
 				</Field>
 				<Field label="Infos utiles">
 					<textarea className="textarea w-full" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Carte essence dans la boîte à gants, pneus…" />
 				</Field>
+				</More>
 				<button className="btn btn-primary mt-4" disabled={save.isPending}>
 					{save.isPending && <span className="loading loading-spinner loading-sm" />} Enregistrer
 				</button>

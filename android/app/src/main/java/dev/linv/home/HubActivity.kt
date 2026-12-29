@@ -37,8 +37,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.core.content.FileProvider
+import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
@@ -48,9 +50,11 @@ import java.io.File
  * Affiche la webapp du hub et lui apporte ce qu'une WebView ne sait pas faire seule : passkeys, appareil
  * photo, téléchargements, liens externes, et les fonctions natives de [Bridge].
  */
-class MainActivity : ComponentActivity() {
+class HubActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var offline: View
+
+    private val bars = Bars()
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var photo: Uri? = null
@@ -80,10 +84,11 @@ class MainActivity : ComponentActivity() {
         web = createWebView()
         offline = createOfflineScreen()
         val root = FrameLayout(this).apply {
-            setBackgroundColor(getColor(R.color.surface))
+            background = bars
             addView(web, MATCH_PARENT, MATCH_PARENT)
             addView(offline, MATCH_PARENT, MATCH_PARENT)
         }
+        paintBars(getColor(R.color.surface), getColor(R.color.surface))
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime(),
@@ -129,12 +134,27 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Pendant une prise de photo l'appli passe derrière, mais elle sert encore.
         inUse = fileCallback != null
-        if (!inUse) Updater.checkSoon(this)
+        if (!inUse) {
+            Updater.checkSoon(this)
+            // While the app is on screen, some launchers would close it.
+            AppIcon.apply(this)
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         web.destroy()
+    }
+
+    /** Behind the system bars, the page goes on: the sky above the house, the ground below. */
+    fun paintBars(top: Int, bottom: Int) {
+        bars.top = top
+        bars.bottom = bottom
+        bars.invalidateSelf()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = ColorUtils.calculateLuminance(top) > 0.4
+            isAppearanceLightNavigationBars = ColorUtils.calculateLuminance(bottom) > 0.4
+        }
     }
 
     /** Demande l'autorisation d'afficher des notifications (Android 13+), puis appelle [then]. */
@@ -162,7 +182,7 @@ class MainActivity : ComponentActivity() {
         webViewClient = Pages()
         webChromeClient = Dialogs()
         setDownloadListener { url, userAgent, disposition, mime, _ -> download(url, userAgent, disposition, mime) }
-        Bridge(this@MainActivity).attach(this)
+        Bridge(this@HubActivity).attach(this)
     }
 
     private fun createOfflineScreen() = LinearLayout(this).apply {
@@ -219,7 +239,7 @@ class MainActivity : ComponentActivity() {
 
     private inner class Dialogs : WebChromeClient() {
         override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
-            AlertDialog.Builder(this@MainActivity).setMessage(message)
+            AlertDialog.Builder(this@HubActivity).setMessage(message)
                 .setPositiveButton(android.R.string.ok, null)
                 .setOnDismissListener { result.confirm() }
                 .show()
@@ -228,7 +248,7 @@ class MainActivity : ComponentActivity() {
 
         override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
             var accepted = false
-            AlertDialog.Builder(this@MainActivity).setMessage(message)
+            AlertDialog.Builder(this@HubActivity).setMessage(message)
                 .setPositiveButton(android.R.string.ok) { _, _ -> accepted = true }
                 .setNegativeButton(android.R.string.cancel, null)
                 .setOnDismissListener { if (accepted) result.confirm() else result.cancel() }

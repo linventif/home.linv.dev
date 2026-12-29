@@ -1,11 +1,23 @@
 //! Lecture de flux iCalendar (emplois du temps externes : Google, Outlook, Pronote…) et
 //! génération du flux ICS exporté.
 
-use std::{collections::HashSet, io::BufReader, str::FromStr};
+use std::{
+    collections::HashSet,
+    io::BufReader,
+    str::FromStr,
+    time::Instant,
+};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use ical::property::Property;
+
+/// A calendar comes from anywhere: reading it never takes longer than this…
+const MAX_TIME: std::time::Duration = std::time::Duration::from_secs(5);
+/// …nor gives more events than this.
+const MAX_EVENTS: usize = 5000;
+/// Longest event kept as is.
+const MAX_DAYS: i64 = 366;
 
 #[derive(Debug, Clone)]
 #[allow(dead_code)] // `uid` gardé pour le debug
@@ -56,6 +68,10 @@ fn local_to_utc(tz: Tz, naive: NaiveDateTime) -> Option<DateTime<Utc>> {
 }
 
 fn parse_value(value: &str, tzid: Option<&str>, default_tz: Tz) -> Option<IcsTime> {
+    read_value(value, tzid, default_tz).filter(|t| crate::util::sensible(&t.utc))
+}
+
+fn read_value(value: &str, tzid: Option<&str>, default_tz: Tz) -> Option<IcsTime> {
     let v = value.trim();
     if v.len() == 8 {
         let d = NaiveDate::parse_from_str(v, "%Y%m%d").ok()?;
@@ -90,14 +106,15 @@ fn parse_duration(s: &str) -> Option<Duration> {
             _ => {
                 let n: i64 = num.parse().ok()?;
                 num.clear();
-                total += match (c, in_time) {
-                    ('W', _) => Duration::weeks(n),
-                    ('D', _) => Duration::days(n),
-                    ('H', true) => Duration::hours(n),
-                    ('M', true) => Duration::minutes(n),
-                    ('S', true) => Duration::seconds(n),
-                    _ => return None,
-                };
+                let part = match (c, in_time) {
+                    ('W', _) => Duration::try_weeks(n),
+                    ('D', _) => Duration::try_days(n),
+                    ('H', true) => Duration::try_hours(n),
+                    ('M', true) => Duration::try_minutes(n),
+                    ('S', true) => Duration::try_seconds(n),
+                    _ => None,
+                }?;
+                total = total.checked_add(&part)?;
             }
         }
     }
@@ -112,10 +129,12 @@ fn fmt_for_rrule(t: DateTime<Utc>, tz: Option<Tz>) -> String {
 }
 
 /// Développe les occurrences d'un événement récurrent dans la fenêtre [from, to].
-fn expand(start: IcsTime, props: &[Property], default_tz: Tz, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow::Result<Vec<DateTime<Utc>>> {
+fn expand(start: IcsTime, props: &[Property], default_tz: Tz, from: DateTime<Utc>, to: DateTime<Utc>, deadline: Instant) -> anyhow::Result<Vec<DateTime<Utc>>> {
     let mut lines = vec![format!("DTSTART{}", fmt_for_rrule(start.utc, start.tz))];
     for p in props.iter().filter(|p| p.name.eq_ignore_ascii_case("RRULE")) {
-        let mut rule = p.value.clone().unwrap_or_default();
+        let mut rule = p.value.clone().unwrap_or_default().to_ascii_uppercase();
+        // No timetable repeats several times a day this way, and going through one takes ages.
+        anyhow::ensure!(!["SECONDLY", "MINUTELY", "HOURLY"].iter().any(|f| rule.contains(f)), "répétition trop fréquente");
         // UNTIL au format date seule : incompatible avec un DTSTART horodaté, on le convertit.
         if let Some(pos) = rule.find("UNTIL=") {
             let rest = &rule[pos + 6..];
@@ -139,18 +158,25 @@ fn expand(start: IcsTime, props: &[Property], default_tz: Tz, from: DateTime<Utc
             }
         }
     }
-    let set = rrule::RRuleSet::from_str(&lines.join("\n"))?;
-    let res = set
-        .after(from.with_timezone(&rrule::Tz::UTC))
-        .before(to.with_timezone(&rrule::Tz::UTC))
-        .all(1000);
-    Ok(res.dates.into_iter().map(|d| d.with_timezone(&Utc)).collect())
+    let set = rrule::RRuleSet::from_str(&lines.join("\n"))?.limit();
+    let mut dates = Vec::new();
+    for date in &set {
+        let date = date.with_timezone(&Utc);
+        if date > to || dates.len() >= 1000 || Instant::now() > deadline {
+            break;
+        }
+        if date >= from {
+            dates.push(date);
+        }
+    }
+    Ok(dates)
 }
 
 /// Lit un flux ICS et renvoie les occurrences qui chevauchent [from, to].
 pub fn parse_ics(body: &str, default_tz: Tz, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow::Result<Vec<ImportedEvent>> {
     let mut out = Vec::new();
     let mut skipped = 0usize;
+    let deadline = Instant::now() + MAX_TIME;
     for cal in ical::IcalParser::new(BufReader::new(body.as_bytes())) {
         let cal = cal?;
         // Occurrences modifiées individuellement (RECURRENCE-ID) : remplacent celles de la série.
@@ -165,6 +191,10 @@ pub fn parse_ics(body: &str, default_tz: Tz, from: DateTime<Utc>, to: DateTime<U
             .collect();
 
         for ev in &cal.events {
+            anyhow::ensure!(Instant::now() < deadline, "ce calendrier est trop long à lire");
+            if out.len() >= MAX_EVENTS {
+                break;
+            }
             let p = &ev.properties;
             if text(prop(p, "STATUS")).is_some_and(|s| s.eq_ignore_ascii_case("CANCELLED")) {
                 continue;
@@ -180,7 +210,8 @@ pub fn parse_ics(body: &str, default_tz: Tz, from: DateTime<Utc>, to: DateTime<U
                     .and_then(parse_duration)
                     .filter(|d| *d > Duration::zero())
                     .unwrap_or(if start.all_day { Duration::days(1) } else { Duration::hours(1) }),
-            };
+            }
+            .min(Duration::days(MAX_DAYS));
             let uid = text(prop(p, "UID")).unwrap_or_else(|| format!("nouid-{}", start.utc.timestamp()));
             let base = ImportedEvent {
                 uid: uid.clone(),
@@ -194,7 +225,7 @@ pub fn parse_ics(body: &str, default_tz: Tz, from: DateTime<Utc>, to: DateTime<U
 
             let is_override = prop(p, "RECURRENCE-ID").is_some();
             if prop(p, "RRULE").is_some() && !is_override {
-                let starts = match expand(start, p, default_tz, from - duration, to) {
+                let starts = match expand(start, p, default_tz, from - duration, to, deadline) {
                     Ok(s) => s,
                     Err(e) => {
                         tracing::debug!("RRULE ignorée ({uid}): {e}");
@@ -308,11 +339,34 @@ mod tests {
         assert_eq!(ferie.end - ferie.start, Duration::days(1));
     }
 
+    fn calendar(event: &str) -> String {
+        format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a@x\r\n{event}\r\nSUMMARY:X\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+    }
+
+    #[test]
+    fn hostile_calendars_are_read_quickly_and_without_stopping_the_hub() {
+        let from = Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap();
+        let to = Utc.with_ymd_and_hms(2027, 4, 30, 0, 0, 0).unwrap();
+        let read = |event: &str| parse_ics(&calendar(event), chrono_tz::Europe::Paris, from, to).unwrap().len();
+        let started = Instant::now();
+        assert_eq!(read("DTSTART:20200101T000000Z\r\nRRULE:FREQ=SECONDLY"), 0);
+        assert_eq!(read("DTSTART:20200101T000000Z\r\nRRULE:freq=minutely;interval=2"), 0);
+        assert_eq!(read("DTSTART:20200101T000000Z\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30"), 0, "never happens");
+        assert_eq!(read("DTSTART:20200101T000000Z\r\nRRULE:FREQ=DAILY;BYHOUR=0,1,2,3,4,5,6,7,8,9;BYMINUTE=0,1,2,3,4,5,6,7,8,9;BYSECOND=0,1,2,3,4,5,6,7,8,9"), 1000);
+        assert_eq!(read("DTSTART:99991231T000000Z"), 0);
+        assert_eq!(read("DTSTART:20261110T000000Z\r\nDURATION:P99999999999999W"), 1);
+        assert_eq!(read("DTSTART:20261110T000000Z\r\nDURATION:P9000000W"), 1);
+        assert!(started.elapsed() < MAX_TIME, "{:?}", started.elapsed());
+        // An ordinary timetable that began long ago still works.
+        assert_eq!(read("DTSTART;TZID=Europe/Paris:20150907T080000\r\nRRULE:FREQ=WEEKLY;UNTIL=20261201"), 5);
+    }
+
     #[test]
     fn durations() {
         assert_eq!(parse_duration("PT1H30M"), Some(Duration::minutes(90)));
         assert_eq!(parse_duration("P1D"), Some(Duration::days(1)));
         assert_eq!(parse_duration("P2W"), Some(Duration::weeks(2)));
+        assert_eq!(parse_duration("P99999999999999W"), None);
     }
 
     #[test]

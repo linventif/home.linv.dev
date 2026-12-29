@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use webauthn_rs::prelude::*;
 
-use crate::{config::Config, crypto::Vault, mail::Mailer, push::Pusher};
+use crate::{config::Config, crypto::Vault, mail::Mailer, push::Pusher, throttle::Throttle};
 
 pub type Db = sqlx::SqlitePool;
 
@@ -35,10 +35,15 @@ pub struct Inner {
     pub mailer: Mailer,
     pub vault: Vault,
     pub pusher: Pusher,
+    /// For the connected home, chosen by an admin and usually on the home network.
     pub http: reqwest::Client,
+    /// For addresses given by members: only reaches the internet.
+    pub outside: reqwest::Client,
+    pub throttle: Throttle,
+    /// Checking a password takes a lot of memory: only a few at a time.
+    pub hashing: tokio::sync::Semaphore,
     pub started_at: DateTime<Utc>,
     challenges: Mutex<HashMap<String, (Instant, Challenge)>>,
-    login_failures: Mutex<HashMap<String, (u32, Instant)>>,
     pub requests: Mutex<VecDeque<RequestLogEntry>>,
 }
 
@@ -53,8 +58,8 @@ impl Deref for AppState {
 }
 
 const CHALLENGE_TTL: Duration = Duration::from_secs(300);
-const LOCKOUT_AFTER: u32 = 8;
-const LOCKOUT_FOR: Duration = Duration::from_secs(15 * 60);
+/// Anyone can ask for a challenge; beyond this many, the oldest are dropped.
+const MAX_CHALLENGES: usize = 2_000;
 pub const REQUEST_LOG_SIZE: usize = 300;
 
 impl AppState {
@@ -72,9 +77,11 @@ impl AppState {
             vault,
             pusher,
             http,
+            outside: crate::net::outside(),
+            throttle: Throttle::default(),
+            hashing: tokio::sync::Semaphore::new(2),
             started_at: Utc::now(),
             challenges: Mutex::new(HashMap::new()),
-            login_failures: Mutex::new(HashMap::new()),
             requests: Mutex::new(VecDeque::with_capacity(REQUEST_LOG_SIZE)),
         }))
     }
@@ -82,32 +89,16 @@ impl AppState {
     pub fn put_challenge(&self, id: String, c: Challenge) {
         let mut map = self.challenges.lock().unwrap();
         map.retain(|_, (t, _)| t.elapsed() < CHALLENGE_TTL);
+        if map.len() >= MAX_CHALLENGES {
+            let oldest = map.iter().min_by_key(|(_, (t, _))| *t).map(|(id, _)| id.clone());
+            oldest.and_then(|id| map.remove(&id));
+        }
         map.insert(id, (Instant::now(), c));
     }
 
     pub fn take_challenge(&self, id: &str) -> Option<Challenge> {
         let mut map = self.challenges.lock().unwrap();
         map.remove(id).filter(|(t, _)| t.elapsed() < CHALLENGE_TTL).map(|(_, c)| c)
-    }
-
-    /// Vrai si trop d'échecs récents pour cette clé (e-mail) : connexion refusée temporairement.
-    pub fn is_locked(&self, key: &str) -> bool {
-        let map = self.login_failures.lock().unwrap();
-        map.get(key).is_some_and(|(n, t)| *n >= LOCKOUT_AFTER && t.elapsed() < LOCKOUT_FOR)
-    }
-
-    pub fn record_failure(&self, key: &str) {
-        let mut map = self.login_failures.lock().unwrap();
-        let entry = map.entry(key.to_string()).or_insert((0, Instant::now()));
-        if entry.1.elapsed() >= LOCKOUT_FOR {
-            *entry = (0, Instant::now());
-        }
-        entry.0 += 1;
-        entry.1 = Instant::now();
-    }
-
-    pub fn clear_failures(&self, key: &str) {
-        self.login_failures.lock().unwrap().remove(key);
     }
 
     pub fn log_request(&self, e: RequestLogEntry) {
