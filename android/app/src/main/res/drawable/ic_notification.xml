@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The house of the icons, with its chimney and its door. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <group
-        android:scaleX="0.068"
-        android:scaleY="0.068"
-        android:translateX="-5.408"
-        android:translateY="-6.224">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M256,112 L104,236 v164 a24,24 0 0 0 24,24 h88 V320 h80 v104 h88 a24,24 0 0 0 24,-24 V236 Z M256,210 a34,34 0 1 0 0,68 a34,34 0 1 0 0,-68 Z" />
-    </group>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,2.6 L2,11.4 H4.4 V20 a1.4,1.4 0 0 0 1.4,1.4 H18.200 a1.4,1.4 0 0 0 1.4,-1.4 V11.4 H22 L18.6,8.4 V4.200 H15.6 V5.800 Z M9.800,21.4 V15.6 a2.200,2.200 0 0 1 4.400,0 V21.4 Z" />
 </vector>

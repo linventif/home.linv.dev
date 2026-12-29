@@ -76,7 +76,8 @@ object Notifications {
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        builder.setSmallIcon(R.drawable.ic_notification)
+        builder.setSmallIcon(AppIcon.shape(context))
+            .setLargeIcon(AppIcon.picture(context))
             .setColor(context.getColor(R.color.brand))
             .setContentIntent(tap)
             .setAutoCancel(true)

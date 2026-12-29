@@ -6,8 +6,10 @@ import android.content.pm.PackageManager
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 import android.content.pm.PackageManager.DONT_KILL_APP
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.content.edit
+import androidx.core.graphics.drawable.toBitmap
 import java.time.LocalDate
 
 /**
@@ -28,12 +30,33 @@ object AppIcon {
     /** `auto` or the name of an icon. Shown once the app is left. */
     fun choose(context: Context, icon: String) = prefs(context).edit { putString("icon", icon) }
 
+    /** The icon that the home screen shows, or will show once the app is left. */
+    private fun wanted(context: Context): String {
+        val chosen = prefs(context).getString("icon", AUTO)
+        // An unknown icon comes from a newer version of the site: wait for the update.
+        return if (chosen != null && chosen in context.resources.getStringArray(R.array.icons)) chosen else ofDay(LocalDate.now())
+    }
+
+    /** In colour and in the shape of the other icons of this phone, for the notifications. */
+    fun picture(context: Context): Bitmap? = try {
+        val side = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
+        context.packageManager.getActivityInfo(alias(context, wanted(context)), PackageManager.MATCH_DISABLED_COMPONENTS)
+            .loadIcon(context.packageManager).toBitmap(side, side)
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    /** The status bar of Android only takes shapes of one colour. */
+    fun shape(context: Context): Int = when (wanted(context)) {
+        "cat" -> R.drawable.ic_notification_cat
+        "mushroom" -> R.drawable.ic_notification_mushroom
+        else -> R.drawable.ic_notification
+    }
+
     fun apply(context: Context) {
         val pm = context.packageManager
         val icons = context.resources.getStringArray(R.array.icons)
-        val chosen = prefs(context).getString("icon", AUTO)
-        // An unknown icon comes from a newer version of the site: wait for the update.
-        val wanted = if (chosen in icons) chosen else ofDay(LocalDate.now())
+        val wanted = wanted(context)
         val changes = icons.mapNotNull { icon ->
             val component = alias(context, icon)
             val enabled = when (pm.getComponentEnabledSetting(component)) {
