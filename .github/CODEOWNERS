@@ -1,0 +1,6 @@
+# What builds, signs and deploys the app is always reviewed by the owner.
+/.github/    @linventif
+/android/    @linventif
+/infra/      @linventif
+/Dockerfile  @linventif
+/compose.yml @linventif
