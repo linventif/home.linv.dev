@@ -1,6 +1,8 @@
 <p align="right"><a href="README.md">English</a> · <b>Français</b></p>
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-night-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-day-still.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-night.webp">
   <img src="docs/images/hero-day.webp" width="100%" alt="Maison : une maison dessinée en coupe, toutes ses pièces visibles, à côté du nom de l'appli et des visages de ses habitants">
 </picture>
@@ -99,7 +101,7 @@ notifications et son personnage, et c'est tout.
 
 Sur Android, c'est une vraie appli, qui se met à jour toute seule. Ailleurs, Maison s'installe depuis le navigateur.
 
-<p><img src="docs/images/daily.webp" width="100%" alt="Trois téléphones : une conversation dans le salon, les deux voitures et leurs réservations, et les réglages où l'admin organise la maison"></p>
+<p><img src="docs/images/daily.webp" width="100%" alt="Trois téléphones : une conversation dans le salon, les deux voitures, dont une en charge, et les réglages où l'admin organise la maison"></p>
 
 ## Votre maison, votre serveur
 

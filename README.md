@@ -1,6 +1,8 @@
 <p align="right"><b>English</b> · <a href="README.fr.md">Français</a></p>
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-night-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-day-still.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-night.webp">
   <img src="docs/images/hero-day.webp" width="100%" alt="Maison: a drawn house cut open, with every room visible, next to the name of the app and the faces of its members">
 </picture>
@@ -97,7 +99,7 @@ notifications and their character, and that's it.
 
 On Android there is a real app, which updates itself. Everywhere else, Maison installs from the browser.
 
-<p><img src="docs/images/daily.webp" width="100%" alt="Three phones: a conversation in the living room, the two cars with their bookings, and the settings where the admin arranges the house"></p>
+<p><img src="docs/images/daily.webp" width="100%" alt="Three phones: a conversation in the living room, the two cars, one of them charging, and the settings where the admin arranges the house"></p>
 
 ## Your house, your server
 
