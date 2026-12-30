@@ -52,7 +52,7 @@ export interface Stop {
 	art: ThingName;
 	room: RoomId | null;
 }
-/** Every page in the order of the bottom bar, from the house to the last room: what a swipe goes through. */
+/** Every page from the house to the last room, in the order chosen by the admin: what a swipe goes through. */
 export const stops = (rooms: OpenRoom[]): Stop[] => [
 	{ to: '/', label: 'Maison', art: 'house', room: null },
 	...rooms.flatMap((r) => r.parts.map((p) => ({ to: p.to, label: p.label, art: r.art, room: r.id }))),

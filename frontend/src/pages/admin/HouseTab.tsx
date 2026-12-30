@@ -80,7 +80,7 @@ export function HouseEditor({ settings }: { settings: HouseSettings }) {
 			<div className="flex flex-col gap-6 min-w-0">
 				<section className="flex flex-col gap-2">
 					<h2 className="text-xl">Les pièces</h2>
-					<p className="text-base-content/70">La première a la plus belle place. La barre du bas suit le même ordre.</p>
+					<p className="text-base-content/70">La première a la plus belle place. En glissant le doigt, on les visite dans cet ordre.</p>
 					<ul className="flex flex-col gap-2">
 						{order.map((id, i) => {
 							const room = ROOMS[id];

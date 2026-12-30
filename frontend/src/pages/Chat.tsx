@@ -86,7 +86,7 @@ export default function Chat() {
 	};
 
 	return (
-		<div className="flex flex-col min-h-[calc(100dvh-var(--top)-var(--dock)-11rem)] lg:min-h-[calc(100dvh-16rem)]">
+		<div className="flex flex-col min-h-[calc(100dvh-var(--top)-9.25rem)] lg:min-h-[calc(100dvh-16rem)]">
 			<PageHeader title="Salon" subtitle="Raconte !" />
 			<div className="flex justify-center gap-2 mb-3" role="group" aria-label="Affichage">
 				{([[false, 'Tout'], [true, 'Messages']] as const).map(([value, label]) => <button key={label} className={`btn btn-sm rounded-full px-6 ${only === value ? 'btn-primary' : ''}`} aria-pressed={only === value} onClick={() => show(value)}>{label}</button>)}
@@ -100,7 +100,7 @@ export default function Chat() {
 					: item.type === 'news' ? <News key={item.key} news={item.news} />
 						: <Bubble key={item.key} message={item.message} first={item.first} meId={me.id} isAdmin={me.role === 'admin'} />)}
 			</div>
-			<form onSubmit={submit} className="composer sticky bottom-(--dock) -mx-4 px-4 pt-2 pb-3 bg-(--page) flex items-end gap-2">
+			<form onSubmit={submit} className="composer sticky bottom-0 -mx-4 px-4 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-(--page) flex items-end gap-2">
 				<textarea className="textarea textarea-lg flex-1 min-h-13 max-h-40 field-sizing-content resize-none rounded-3xl px-5 py-3 leading-snug" rows={1} value={text} maxLength={2000} placeholder="Écrire à la maison" aria-label="Message" enterKeyHint="send"
 					onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
 				{/* Keeps the keyboard open: the button never takes the focus. */}

@@ -140,7 +140,12 @@ export function Heading({ art, children, side }: { art?: ThingName; children: Re
 	);
 }
 
-/** Floating add button, above the bottom bar. Outside the page, which moves under the finger. */
+/** How many things are waiting, in a red dot. */
+export const Count = ({ n, className = '' }: { n: number; className?: string }) => (
+	<span className={`min-w-5.5 h-5.5 px-1.5 rounded-full bg-secondary text-secondary-content text-[0.8125rem] leading-none font-bold grid place-items-center ${className}`}>{n > 9 ? '9+' : n}</span>
+);
+
+/** Floating add button. Outside the page, which moves under the finger. */
 export function Fab({ onClick, label, art }: { onClick: () => void; label: string; art?: ReactNode }) {
 	return createPortal(
 		<button className="btn btn-primary fab" onClick={onClick} aria-label={label} title={label}>

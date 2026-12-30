@@ -3,10 +3,11 @@
 Appli de la maison, pour une famille ou une colocation, pensée pour le téléphone (appli Android, ou PWA
 ailleurs). L'accueil est la maison en coupe : chaque pièce est une partie de l'appli et dit ce qui s'y passe.
 
-- **Une maison à votre image** : l'admin choisit les pièces, leur ordre (aussi celui de la barre du bas), le toit
+- **Une maison à votre image** : l'admin choisit les pièces, leur ordre, le toit
   et l'icône de l'appli pour tout le monde. Pas de voiture, pas de garage ; un portail, un potager ou une piscine
-  connectés apparaissent dehors. Le décor suit la saison et l'heure. On passe d'une pièce à l'autre en glissant le
-  doigt ou avec la barre du bas, et le geste retour ramène à la maison.
+  connectés apparaissent dehors. Le décor suit la saison et l'heure. On touche une pièce pour y
+  entrer, on passe à la suivante en glissant le doigt, et la flèche en haut à gauche (ou le geste retour) ramène à
+  la maison.
 - **Salon** : la conversation de la maison, avec les nouvelles (courses faites, voiture prise…).
 - **Boîte aux lettres** : au même endroit, tout ce qui attend une réponse de ta part.
 - **Personnages et icônes** : chacun choisit sa tête (ou sa photo), ses couleurs et l'icône de l'appli, qui suit

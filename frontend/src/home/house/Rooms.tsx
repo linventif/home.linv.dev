@@ -50,7 +50,7 @@ function Garage({ room, cars }: { room: PlacedRoom; cars: HomeCar[] }) {
 				{shown.map((car, i) => {
 					const wide = 89 + (plugged(car) ? PLUG * 2 : 0);
 					return (
-						<g key={car.id} transform={`translate(${room.x + 10 + slot * i + (slot - wide * k) / 2 + (wide - 89) * k * 0.75} ${room.y + room.h - 48.500 * k}) scale(${k})`}>
+						<g key={car.id} transform={`translate(${room.x + 10 + slot * i + (slot - wide * k) / 2 + (wide - 89) * k * 0.75} ${room.y + room.h - 4 - 48.500 * k}) scale(${k})`}>
 							{plugged(car) && <CarPlug charge={car.charge!} />}
 							<g className={car.away ? undefined : 'mo-drive'} style={{ animationDelay: `${i * 0.18}s` }}><CarDrawing shape={car.shape} color={car.color} away={car.away} /></g>
 							{plugged(car) && car.charge === 'charging' && <CarBolts />}
