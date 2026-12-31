@@ -1,24 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Maison</string>
-    <string name="asset_statements" translatable="false">[{\"include\": \"https://home.linv.dev/.well-known/assetlinks.json\"}]</string>
+    <string name="app_name" translatable="false">Maison</string>
+    <string name="asset_statements" translatable="false">[{\"include\": \"https://home.linv.dev/.well-known/assetlinks.json\"}, {\"include\": \"https://maison.linv.dev/.well-known/assetlinks.json\"}]</string>
 
-    <string name="shortcut_car">Prendre une voiture</string>
-    <string name="shortcut_issue">Signaler un souci</string>
-    <string name="shortcut_shopping">Liste de courses</string>
+    <string name="shortcut_car">Take a car</string>
+    <string name="shortcut_issue">Report a problem</string>
+    <string name="shortcut_shopping">Shopping list</string>
 
-    <string name="offline">Impossible de joindre la maison.\nVérifie ta connexion, puis réessaie.</string>
-    <string name="retry">Réessayer</string>
-    <string name="choose_photo">Ajouter une photo</string>
-    <string name="no_app">Aucune application pour ouvrir ce lien</string>
-    <string name="downloading">Téléchargement de %s…</string>
-    <string name="download_failed">Téléchargement impossible</string>
+    <string name="offline">The house cannot be reached.\nCheck your connection, then try again.</string>
+    <string name="retry">Try again</string>
+    <string name="choose_photo">Add a photo</string>
+    <string name="no_app">No app can open this link</string>
+    <string name="downloading">Downloading %s…</string>
+    <string name="download_failed">Download failed</string>
 
-    <string name="channel_news">Nouvelles de la maison</string>
-    <string name="channel_news_info">Salon, voitures, agenda, soucis</string>
-    <string name="channel_alerts">Alertes urgentes</string>
-    <string name="channel_alerts_info">Appareils connectés : débordement, panne…</string>
-    <string name="channel_updates">Mises à jour de l’appli</string>
-    <string name="update_ready">Mise à jour prête</string>
-    <string name="update_tap">Touche pour installer la nouvelle version de Maison.</string>
+    <string name="channel_news">News of the house</string>
+    <string name="channel_news_info">Living room, cars, calendar, repairs</string>
+    <string name="channel_alerts">Urgent alerts</string>
+    <string name="channel_alerts_info">Connected devices: overflow, breakdown…</string>
+    <string name="channel_updates">App updates</string>
+    <string name="update_ready">Update ready</string>
+    <string name="update_tap">Touch to install the new version of Maison.</string>
+
+    <string name="other_house">Another house</string>
+    <string name="address_hint">maison.example.com</string>
+    <string name="change_house_title">Open the house at %s?</string>
+    <string name="change_house_text">The app will show this house. Only accept if you know the person inviting you.</string>
+    <string name="change_house_yes">Open</string>
+    <string name="not_a_house">This is not the address of a house</string>
+    <string name="scan_failed">The scanner does not work on this phone. Use its camera app instead.</string>
 </resources>

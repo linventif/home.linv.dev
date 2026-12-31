@@ -7,19 +7,14 @@ import { isStandalone } from '../lib/install';
 
 const SNOOZE_KEY = 'home-android-app-snoozed';
 
-/**
- * Version of the Android app that this hub offers, `null` if it has none (it then answers with the home page).
- * The app opens one address only: a hub that runs elsewhere from the published image must not offer it, its members
- * would type their password into someone else's house.
- */
 export function useAndroidApp() {
 	return useQuery({
 		queryKey: ['android-app'],
 		queryFn: async () => {
 			const res = await fetch('/app/version.json');
 			if (!res.ok || !res.headers.get('content-type')?.startsWith('application/json')) return null;
-			const app = (await res.json()) as { versionCode: number; versionName: string; hub?: string };
-			return app.hub === location.origin ? app : null;
+			const app = (await res.json()) as { versionCode: number; versionName: string };
+			return app;
 		},
 		enabled: isAndroid() && !isNativeApp,
 		staleTime: Infinity,

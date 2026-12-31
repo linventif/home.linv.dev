@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="shortcut_car">Prendre une voiture</string>
+    <string name="shortcut_issue">Signaler un souci</string>
+    <string name="shortcut_shopping">Liste de courses</string>
+
+    <string name="offline">Impossible de joindre la maison.\nVérifie ta connexion, puis réessaie.</string>
+    <string name="retry">Réessayer</string>
+    <string name="choose_photo">Ajouter une photo</string>
+    <string name="no_app">Aucune application pour ouvrir ce lien</string>
+    <string name="downloading">Téléchargement de %s…</string>
+    <string name="download_failed">Téléchargement impossible</string>
+
+    <string name="channel_news">Nouvelles de la maison</string>
+    <string name="channel_news_info">Salon, voitures, agenda, soucis</string>
+    <string name="channel_alerts">Alertes urgentes</string>
+    <string name="channel_alerts_info">Appareils connectés : débordement, panne…</string>
+    <string name="channel_updates">Mises à jour de l’appli</string>
+    <string name="update_ready">Mise à jour prête</string>
+    <string name="update_tap">Touche pour installer la nouvelle version de Maison.</string>
+
+    <string name="other_house">Une autre maison</string>
+    <string name="address_hint">maison.example.com</string>
+    <string name="change_house_title">Ouvrir la maison %s ?</string>
+    <string name="change_house_text">L’appli affichera cette maison. N’accepte que si tu connais la personne qui t’invite.</string>
+    <string name="change_house_yes">Ouvrir</string>
+    <string name="not_a_house">Ce n’est pas l’adresse d’une maison</string>
+    <string name="scan_failed">Le scanner ne marche pas sur ce téléphone. Utilise son appareil photo.</string>
+</resources>

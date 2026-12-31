@@ -17,7 +17,7 @@ use crate::{
     push::{self, Payload},
     routes::{auth::{check_password, hash_password}, vault::VERIFY_WINDOW_MIN},
     state::{AppState, Challenge},
-    util::{b64url, log_activity, new_id, now, random_token, required, sha256_hex, valid_color},
+    util::{b64url, log_activity, new_id, now, required, sha256_hex, valid_color},
 };
 
 pub fn router() -> Router<AppState> {
@@ -335,7 +335,7 @@ async fn create_token(State(s): State<AppState>, su: SessionUser, Json(b): Json<
     let (user, status) = su.open(&s, None).await?;
     confirm(&s, &user, &status, VERIFY_WINDOW_MIN).await?;
     let name = required(&b.name, "nom", 60)?;
-    let token = format!("{API_TOKEN_PREFIX}{}", random_token());
+    let token = format!("{API_TOKEN_PREFIX}{}", s.new_token());
     let id = new_id();
     sqlx::query("INSERT INTO api_tokens (id, user_id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(&id)
@@ -357,7 +357,7 @@ async fn delete_token(State(s): State<AppState>, user: CurrentUser, Path(id): Pa
 }
 
 async fn rotate_calendar_token(State(s): State<AppState>, user: CurrentUser) -> AppResult<Json<Value>> {
-    let token = random_token();
+    let token = s.new_token();
     sqlx::query("UPDATE users SET calendar_token = ? WHERE id = ?").bind(&token).bind(&user.id).execute(&s.db).await?;
     Ok(Json(json!({ "calendar_token": token })))
 }

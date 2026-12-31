@@ -267,7 +267,9 @@ pub fn router() -> Router<AppState> {
 async fn status(State(s): State<AppState>, _a: AdminUser) -> AppResult<Json<Status>> {
     let c = &s.config;
     let known = phrase(c);
-    let missing = if !usable(&c.backup_dir) {
+    let missing = if c.house.is_some() {
+        Some("hosted")
+    } else if !usable(&c.backup_dir) {
         Some("folder")
     } else if !std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|dir| dir.join("plakar").is_file())) {
         Some("tool")

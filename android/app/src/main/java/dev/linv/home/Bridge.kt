@@ -21,7 +21,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 class Bridge(private val activity: HubActivity) {
     fun attach(web: WebView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
-        WebViewCompat.addWebMessageListener(web, "MaisonNative", setOf(Hub.ORIGIN)) { _, message, _, isMainFrame, reply ->
+        WebViewCompat.addWebMessageListener(web, "MaisonNative", setOf(Hub.origin)) { _, message, _, isMainFrame, reply ->
             if (!isMainFrame) return@addWebMessageListener
             val call = JSONObject(message.data ?: return@addWebMessageListener)
             activity.lifecycleScope.launch {
@@ -64,6 +64,13 @@ class Bridge(private val activity: HubActivity) {
         }
         "icon.set" -> {
             AppIcon.choose(activity, params.getString("icon"))
+            JSONObject()
+        }
+        "house.scan" -> JSONObject().put("text", Scanner.read(activity))
+        "house.open" -> {
+            val address = addressTyped(params.getString("url"))
+            requireNotNull(address) { activity.getString(R.string.not_a_house) }
+            activity.visit(address)
             JSONObject()
         }
         "clipboard.read" -> readClipboard()

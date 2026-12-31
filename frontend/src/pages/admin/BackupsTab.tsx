@@ -6,11 +6,12 @@ import { useVerified } from '../../components/verified';
 import { get, post } from '../../lib/api';
 import { ago, dayTime } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
+import { say } from '../../lib/words';
 
 interface Backups {
 	on: boolean;
 	running: boolean;
-	missing: 'folder' | 'tool' | null;
+	missing: 'folder' | 'tool' | 'hosted' | null;
 	found: boolean;
 	hour: number;
 	last: { at: string; error: string | null } | null;
@@ -37,7 +38,14 @@ export default function BackupsTab() {
 	const latest = b.list[0];
 	return (
 		<div className="flex flex-col gap-5 max-w-2xl">
-			{b.missing ? (
+			{b.missing === 'hosted' ? (
+				<section className="card paper">
+					<div className="card-body gap-3">
+						<h2 className="text-2xl font-bold">{say('backup.hosted')}</h2>
+						<p>{say('backup.hostedText')}</p>
+					</div>
+				</section>
+			) : b.missing ? (
 				<Setup missing={b.missing} />
 			) : !b.on ? (
 				<section className="card paper">

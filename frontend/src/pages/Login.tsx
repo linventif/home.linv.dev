@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, KeyRound, Mail } from 'lucide-react';
 import { errorMessage, get, post } from '../lib/api';
 import { Porch } from '../components/Porch';
+import { say } from '../lib/words';
 import { loginWithPasskey, passkeysSupported } from '../lib/passkey';
 
 type Tab = 'email' | 'password';
 
-export default function Login() {
+export default function Login({ onLeave }: { onLeave?: () => void }) {
 	const qc = useQueryClient();
 	const config = useQuery({
 		queryKey: ['auth-config'],
@@ -197,6 +198,7 @@ export default function Login() {
 							</div>
 						)}
 						<p className="text-center text-sm text-base-content/70">Pas de compte ? Demande à l’admin de la maison de t’ajouter.</p>
+						{onLeave && <button className="btn btn-ghost" onClick={onLeave}>{say('login.other')}</button>}
 					</div>
 			</div>
 		</Porch>

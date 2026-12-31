@@ -30,25 +30,19 @@ ailleurs que sur le poste. La CI la lit dans deux secrets GitHub, `ANDROID_KEYST
 `ANDROID_KEYSTORE_PASSWORD` ; sans eux, l'image est publiée sans l'APK. Son empreinte publique est dans
 `backend/src/android.rs` (passkeys et ouverture des liens) : à modifier si la clé change.
 
-## Pour un autre hub
+## Use it with your own server
 
-L'APK publié ici n'ouvre que home.linv.dev, et un hub installé à une autre adresse ne le propose pas. Pour le sien :
+The published app opens any Maison server: scan the QR code of an invitation, or type the address of yours. See
+[Houses and invitations](houses.md).
 
-1. Faire un fork du dépôt, puis y remplacer l'adresse, dans l'appli et dans `HUB_URL` de la CI :
+To publish an app of your own, signed with your key and opening your server first:
 
-   ```bash
-   grep -rlF home.linv.dev android/app/src android/app/build.gradle.kts | xargs sed -i 's/home\.linv\.dev/maison.example.com/'
-   sed -i 's#HUB_URL: .*#HUB_URL: https://maison.example.com#' .github/workflows/ci.yml
-   ```
-
-2. Créer une clé et la garder précieusement :
+1. Create a key and keep it safe:
    `keytool -genkeypair -v -keystore maison.jks -alias maison -keyalg RSA -keysize 4096 -validity 10000`.
-3. Copier son empreinte SHA-256 (`keytool -list -v -keystore maison.jks`) dans `CERT_SHA256`, dans
-   `backend/src/android.rs` : sans elle, on ne peut pas se connecter avec son empreinte dans l'appli.
-4. Ajouter au fork les deux secrets GitHub ci-dessus. La CI construit et signe l'appli, puis publie l'image qui la
-   contient : la mettre dans `compose.yml` à la place de `ghcr.io/linventif/home.linv.dev`.
-
-Sans construire d'appli, Maison s'installe depuis le navigateur : Chrome → menu → « Ajouter à l'écran d'accueil ».
+2. Copy its SHA-256 fingerprint (`keytool -list -v -keystore maison.jks`) into `CERT_SHA256`, in
+   `backend/src/android.rs`: without it, nobody can sign in with their fingerprint in the app.
+3. Build with `./gradlew :app:assembleRelease -PhubUrl=https://maison.example.com`, or fork the project and add the two
+   GitHub secrets above.
 
 ## Les autres appareils
 

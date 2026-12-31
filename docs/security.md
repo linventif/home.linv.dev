@@ -10,6 +10,8 @@
 | Verrou de l'appli | Profil : empreinte redemandée après 1 min à 4 h d'inactivité (appliqué par le serveur) |
 | Codes | Secrets chiffrés (XChaCha20-Poly1305, clé `VAULT_KEY` ou `/data/vault.key`) ; éléments « forts » lus et modifiés seulement après une vérification de moins de 5 min ; lectures journalisées (Réglages → Avancé → Journal) |
 | Jetons d'API | Pas d'accès au compte, aux réglages, aux notifications ni aux secrets ; effacés après 90 jours sans servir |
+| Invitations | 48 h, 10 people, stored hashed, never admin, can be cancelled. The secret is after the `#` of the link, so it is not sent when the page loads |
+| Shared server | One database, one set of keys and one photo folder per house. The house is found from the session, and a session of one house opens nothing in another |
 | Groupes et sections | Contrôle par section côté serveur, pas seulement masqué dans l'interface ; une section désactivée est fermée à tous |
 | Demandes d'autres sites | Toute modification venue d'une autre origine est refusée |
 | Adresses données par les membres | Les calendriers externes ne mènent que vers internet, jamais vers le réseau de la maison ; taille, durée et répétitions limitées. Les notifications ne partent que vers les serveurs de Google, Mozilla, Apple et Microsoft |

@@ -24,7 +24,7 @@ use crate::{
     error::{AppError, AppResult},
     state::AppState,
     routes::iot_alerts::{self, AlertRule},
-    util::{log_activity, new_id, now, opt, random_token, required, sha256_hex},
+    util::{log_activity, new_id, now, opt, required, sha256_hex},
 };
 
 pub const DEVICE_TOKEN_PREFIX: &str = "dev_";
@@ -422,8 +422,8 @@ fn validate_actions(actions: Vec<DeviceAction>) -> AppResult<String> {
     serde_json::to_string(&clean).map_err(AppError::internal)
 }
 
-fn new_token() -> (String, String, String) {
-    let token = format!("{DEVICE_TOKEN_PREFIX}{}", random_token());
+fn new_token(s: &AppState) -> (String, String, String) {
+    let token = format!("{DEVICE_TOKEN_PREFIX}{}", s.new_token());
     let prefix = token[..12].to_string();
     let hash = sha256_hex(&token);
     (token, prefix, hash)
@@ -435,7 +435,7 @@ async fn admin_create(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b
     crate::ensure!(KINDS.contains(&kind.as_str()), "Type d'appareil inconnu");
     let actions = validate_actions(b.actions.unwrap_or_default())?;
     let alert_rules = iot_alerts::validate_rules(b.alert_rules.unwrap_or_default())?;
-    let (token, prefix, hash) = new_token();
+    let (token, prefix, hash) = new_token(&s);
     let id = new_id();
     sqlx::query(
         "INSERT INTO devices (id, name, kind, description, token_hash, token_prefix, actions, alert_rules, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -492,7 +492,7 @@ async fn admin_update(
 
 async fn admin_rotate_token(State(s): State<AppState>, AdminUser(a): AdminUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
     let d = fetch_row(&s, &id).await?;
-    let (token, prefix, hash) = new_token();
+    let (token, prefix, hash) = new_token(&s);
     sqlx::query("UPDATE devices SET token_hash = ?, token_prefix = ? WHERE id = ?")
         .bind(hash)
         .bind(prefix)

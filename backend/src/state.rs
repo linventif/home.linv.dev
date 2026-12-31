@@ -62,13 +62,18 @@ const CHALLENGE_TTL: Duration = Duration::from_secs(300);
 const MAX_CHALLENGES: usize = 2_000;
 pub const REQUEST_LOG_SIZE: usize = 300;
 
+fn nearby() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent(concat!("home-hub/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .expect("HTTP client")
+}
+
 impl AppState {
     pub fn new(db: Db, config: Config, webauthn: Webauthn, mailer: Mailer, vault: Vault, pusher: Pusher) -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .user_agent(concat!("home-hub/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .expect("client HTTP");
+        let on_home_network = config.house.is_none();
+        let http = if on_home_network { nearby() } else { crate::net::outside() };
         Self(Arc::new(Inner {
             db,
             config,
@@ -84,6 +89,14 @@ impl AppState {
             challenges: Mutex::new(HashMap::new()),
             requests: Mutex::new(VecDeque::with_capacity(REQUEST_LOG_SIZE)),
         }))
+    }
+
+    pub fn new_token(&self) -> String {
+        let secret = crate::util::random_token();
+        match &self.config.house {
+            Some(code) => format!("{code}{}{secret}", crate::houses::HOUSE_SEPARATOR),
+            None => secret,
+        }
     }
 
     pub fn put_challenge(&self, id: String, c: Challenge) {

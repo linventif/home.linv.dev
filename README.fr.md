@@ -130,8 +130,8 @@ Pour s'en servir sur les téléphones, il faut une adresse en HTTPS, à donner a
 les notifications en ont besoin.
 
 > [!NOTE]
-> L'appli Android publiée ici n'ouvre que home.linv.dev. Pour votre propre adresse, installez Maison depuis le
-> navigateur ou [construisez l'appli](docs/android.md#pour-un-autre-hub).
+> La même appli Android ouvre n'importe quel serveur Maison : scannez le QR code d'une invitation, ou tapez l'adresse du
+> vôtre. [Comment ça marche](docs/houses.md).
 
 ## Sous le toit
 
@@ -140,6 +140,7 @@ pour Android. Une seule image Docker, un seul fichier de base de données.
 
 | Page | Ce qu'on y trouve |
 | --- | --- |
+| [Maisons et invitations](docs/houses.md) | Inviter avec un QR code, héberger plusieurs maisons |
 | [Développement](docs/development.md) | Lancer le projet, architecture, tests |
 | [API](docs/api.md) | Routes et jetons, pour les scripts et la domotique |
 | [Appareils connectés](docs/devices.md) | Brancher un ESP32, une pompe, un portail |
