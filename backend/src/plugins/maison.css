@@ -1,0 +1,64 @@
+:root {
+	color-scheme: light;
+	--sheet: #fffdf9;
+	--wall: #f8f1e5;
+	--line: #e6d9c4;
+	--text: #33241c;
+	--soft: #6b574a;
+	--blue: #1b62bd;
+	--on-blue: #fff;
+	--red: #c93a20;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--sheet: #283060;
+	--wall: #151934;
+	--line: #3a4373;
+	--text: #f6efe3;
+	--soft: #cfc6d6;
+	--blue: #8fbcff;
+	--on-blue: #10204a;
+	--red: #ff9a80;
+}
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0;
+	padding: 4px;
+	color: var(--text);
+	font: 500 1.0625rem/1.45 system-ui, sans-serif;
+}
+button {
+	min-height: 48px;
+	padding: 0.5rem 1.2rem;
+	border: 0;
+	border-radius: 0.9rem;
+	background: var(--blue);
+	color: var(--on-blue);
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+input,
+select,
+textarea {
+	min-height: 48px;
+	padding: 0.5rem 0.9rem;
+	border: 1px solid var(--line);
+	border-radius: 0.75rem;
+	background: var(--sheet);
+	color: inherit;
+	font: inherit;
+}
+:focus-visible {
+	outline: 3px solid var(--blue);
+	outline-offset: 2px;
+}
+.card {
+	margin-bottom: 1rem;
+	padding: 1rem 1.2rem;
+	border-radius: 1.25rem;
+	background: var(--sheet);
+	box-shadow: 0 3px 0 #33241c1f;
+}

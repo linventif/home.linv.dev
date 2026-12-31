@@ -42,6 +42,7 @@ pub fn api_router() -> Router<AppState> {
         .merge(inventory::router())
         .merge(iot_alerts::router())
         .merge(vault::router())
+        .merge(crate::plugins::router())
         .merge(push::router())
         .merge(photos::router())
         .merge(clips::router())

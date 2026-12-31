@@ -637,6 +637,22 @@ pre,
 	color: #fff;
 	transition: color 0.2s;
 }
+.room-tabs[data-many] {
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.room-tabs[data-many]::before {
+	width: 7rem;
+}
+.room-tabs[data-many] > a {
+	flex: 0 0 7rem;
+	display: block;
+	padding: 0 0.5rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	line-height: 2.5rem;
+	text-align: center;
+}
 .room-tabs > a[data-on] {
 	color: var(--color-base-content);
 }

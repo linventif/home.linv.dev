@@ -34,12 +34,14 @@ export const ROOMS: Record<RoomId, Room> = {
 export type OpenRoom = Room & { id: RoomId };
 
 /** Rooms this person can enter, in the order chosen by the admin, with only the parts open to them. */
-export function openRooms(me: Pick<Me, 'features' | 'house'>): OpenRoom[] {
+export function openRooms(me: Pick<Me, 'features' | 'house'> & Partial<Pick<Me, 'plugins'>>): OpenRoom[] {
+	const exists = (id: RoomId) => me.house.rooms.includes(id) && (id !== 'cars' || me.house.has_cars);
 	return me.house.rooms.flatMap((id) => {
 		const room = ROOMS[id];
 		// A newer server may know rooms that this version doesn't. Without any car, there is no garage.
-		if (!room || (id === 'cars' && !me.house.has_cars)) return [];
-		const parts = room.parts.filter((p) => me.features.includes(p.feature));
+		if (!room || !exists(id)) return [];
+		const plugins = (me.plugins ?? []).filter((p) => (exists(p.room) ? p.room : 'infos') === id);
+		const parts = [...room.parts.filter((p) => me.features.includes(p.feature)), ...plugins.map((p) => ({ feature: 'plugins', to: `/plugins/${p.id}`, label: p.name }))];
 		return parts.length ? [{ ...room, id, parts }] : [];
 	});
 }

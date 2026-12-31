@@ -8,6 +8,7 @@ mod ics;
 mod mail;
 mod net;
 mod perms;
+mod plugins;
 mod push;
 mod routes;
 mod state;

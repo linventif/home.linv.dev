@@ -49,6 +49,7 @@ ENV STATIC_DIR=/app/public \
     VAULT_KEY_FILE=/data/vault.key \
     VAPID_KEY_FILE=/data/vapid.key \
     BACKUP_DIR=/backups \
+    PLUGINS_DIR=/data/plugins \
     BIND_ADDR=0.0.0.0:8080 \
     RUST_LOG=home_hub=info,tower_http=warn
 USER hub

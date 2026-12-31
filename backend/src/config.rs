@@ -30,6 +30,7 @@ pub struct Config {
     pub vapid_key_file: PathBuf,
     /// Where the encrypted backups go: another disk, a network drive…
     pub backup_dir: PathBuf,
+    pub plugins_dir: Option<PathBuf>,
     pub admin_username: String,
     pub admin_email: Option<String>,
     /// Connexion par code e-mail (par défaut : seulement si SMTP est configuré).
@@ -115,6 +116,7 @@ impl Config {
             iot_api_url: var("IOT_API_URL").map(|u| u.parse()).transpose().context("IOT_API_URL")?,
             timezone,
             session_days: var("SESSION_DAYS").map(|d| d.parse()).transpose().context("SESSION_DAYS")?.unwrap_or(90),
+            plugins_dir: plugins_dir(),
             app_name: var("APP_NAME").unwrap_or_else(|| "Maison".into()),
         })
     }
@@ -136,4 +138,9 @@ impl Config {
     pub fn rp_id(&self) -> &str {
         self.public_url.host_str().unwrap_or("localhost")
     }
+}
+
+fn plugins_dir() -> Option<PathBuf> {
+    let several_houses = matches!(var("HOSTED").as_deref(), Some("true" | "1"));
+    (!several_houses).then(|| var("PLUGINS_DIR").map_or_else(|| PathBuf::from("data/plugins"), PathBuf::from))
 }

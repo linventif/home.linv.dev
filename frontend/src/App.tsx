@@ -18,6 +18,7 @@ import Notifications from './pages/Notifications';
 import Issues from './pages/Issues';
 import IssueDetail from './pages/IssueDetail';
 import House from './pages/House';
+import PluginPage from './pages/PluginPage';
 import Profile from './pages/Profile';
 import Shopping from './pages/Shopping';
 import Share from './pages/Share';
@@ -68,6 +69,7 @@ export default function App() {
 				<Route path="inventory" element={can('inventory', <Inventory />)} />
 				<Route path="vault" element={can('vault', <Vault />)} />
 				<Route path="house" element={can('house', <House />)} />
+				<Route path="plugins/:id" element={<PluginPage plugins={me.data.plugins} />} />
 				<Route path="profile" element={<Profile />} />
 				<Route
 					path="admin/*"

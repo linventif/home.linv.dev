@@ -1,0 +1,6 @@
+{
+	"name": "Guinea pigs",
+	"room": "infos",
+	"reads": ["shopping"],
+	"adds": ["shopping"]
+}
