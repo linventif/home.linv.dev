@@ -1,0 +1,105 @@
+{
+	"lang": "en",
+	"title": "Maison, one house for everyone under the same roof",
+	"description": "Shopping, chores, agenda, cars and one place to talk: an app where every room of the house opens a page. Create a house in a minute, or host it yourself.",
+	"nav": { "join": "Invite", "where": "Host", "extend": "Extend", "other": "Français", "otherLabel": "Lire cette page en français" },
+	"hero": {
+		"title": "One house for everyone under the same roof",
+		"text": "Shopping, chores, agenda, cars, and a sofa to talk. Every room of the house opens a page.",
+		"create": "Create our house",
+		"app": "Get the Android app",
+		"drawing": "The house of the app. Tap a room to see what it does."
+	},
+	"house": {
+		"hint": "Tap a room.",
+		"season": "Season",
+		"seasons": { "winter": "Winter", "spring": "Spring", "summer": "Summer", "autumn": "Autumn" },
+		"night": "Night",
+		"badge": "waiting",
+		"places": {
+			"agenda": { "name": "The study", "text": "The agenda of the whole house. School, sport, work and dinners in one place, with a reminder before you have to leave." },
+			"shopping": { "name": "The kitchen", "text": "One shopping list that everyone fills. What you tick at the shop goes to the cupboards, and the app says what is about to expire." },
+			"todo": { "name": "The laundry room", "text": "Chores that come back, whose turn it is, and what is broken. You only hear about what is yours." },
+			"chat": { "name": "The living room", "text": "One conversation for the house, with the day's news in it." },
+			"infos": { "name": "The attic", "text": "Notes, house rules, files, and codes that are encrypted in the database." },
+			"cars": { "name": "The garage", "text": "Who has the car, until when, and whether it is charged. Two people want it? The reason decides." },
+			"mail": { "name": "The mailbox", "text": "What is waiting for you, and only that." },
+			"door": { "name": "The front door", "text": "Your profile, your character, and the lock of the app." },
+			"outside": { "name": "Outside", "text": "The pool, the solar panels, the gate: your connected devices, on your own server." }
+		},
+		"tags": {
+			"agenda": { "title": "7 pm", "sub": "Dinner at Grandma's" },
+			"shopping": { "title": "5 to buy", "sub": "Milk, eggs, bread" },
+			"todo": { "title": "Leaking tap", "sub": "it's yours" },
+			"chat": { "title": "Max", "sub": "Pancakes tonight?" },
+			"infos": { "title": "Notes and codes" },
+			"cars": { "title": "Both cars are free", "sub": "The blue one is charging" }
+		}
+	},
+	"daily": {
+		"title": "You already know where things are",
+		"text": "You do not learn menus. You go to the kitchen for the shopping, to the garage for the car. Whoever sets up the house chooses its rooms; the others just walk in.",
+		"alt": "Three phones: the conversation in the living room, the two cars, and the settings where the house is arranged",
+		"note": "The app still speaks French inside. English is on its way."
+	},
+	"join": {
+		"title": "Everyone in, with one photo",
+		"steps": [
+			{ "title": "Create the house", "text": "A name for the house, a name for you. No email needed." },
+			{ "title": "Show the code", "text": "Settings, People, Invite with a QR code. It works for 48 hours." },
+			{ "title": "They scan, they are in", "text": "With the camera of any phone. They choose a name and a password." }
+		],
+		"note": "The code holds the address of the house. That is why the same app opens a house here and a house on your own server.",
+		"qr": "QR code of this page",
+		"caption": "This one opens this page."
+	},
+	"where": {
+		"title": "Where will your house be?",
+		"text": "Same app, same invitations, either way.",
+		"shared": {
+			"title": "Here, in our street",
+			"text": "Nothing to install and nothing to look after. Your house has its own database and its own keys, next to others.",
+			"trust": "Whoever runs this server can read what is on it. We would rather tell you now.",
+			"action": "Create our house"
+		},
+		"own": {
+			"title": "On your own land",
+			"text": "One Docker image, one database file. Your backups, your connected devices, your plugins, and nobody else holds the keys.",
+			"after": "Then put it behind an HTTPS address, for fingerprints and notifications.",
+			"action": "Read the guide"
+		}
+	},
+	"extend": {
+		"title": "Knock down a wall",
+		"text": "On your own server, the house is yours to change.",
+		"plugins": {
+			"title": "Add a page for your family",
+			"text": "A plugin is a folder with a web page in it. Drop it on the server: it gets a place in the house, and only reads what you allowed.",
+			"action": "Write a plugin"
+		},
+		"assistant": {
+			"ask": "Add milk, and tell me who has the car tonight.",
+			"title": "Ask your assistant",
+			"text": "Connect an AI assistant with MCP, and ask it to add milk or to see who has the car. It acts in your name, never sees the codes, and cannot delete anything.",
+			"action": "Connect an assistant"
+		}
+	},
+	"faces": {
+		"title": "Everybody picks a face",
+		"text": "Or a frog. The car in the garage and the icon on the phone are yours to choose too.",
+		"people": "Twenty-four characters, from a bearded man with glasses to a robot",
+		"cars": "Six drawn cars, from a city car to a convertible",
+		"icons": "The fifteen icons of the app"
+	},
+	"privacy": {
+		"title": "What we promise, and what we don't yet",
+		"yes": [
+			"No ads, no tracking, not on this page either.",
+			"You sign in with your fingerprint, and codes are encrypted in the database.",
+			"The code is public. Anyone can check."
+		],
+		"no": "Not there yet: end-to-end encryption. Today, whoever runs a server can read what it holds. Closing that gap is the next big step.",
+		"action": "What protects your data today"
+	},
+	"end": { "title": "Come in, it's open", "create": "Create our house", "code": "Source code", "docs": "Documentation", "issue": "Suggest a room" }
+}

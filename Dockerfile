@@ -8,6 +8,15 @@ RUN bun install --frozen-lockfile
 COPY frontend/ ./
 RUN bun run build
 
+FROM oven/bun:1 AS site
+WORKDIR /app
+COPY website/package.json website/bun.lock website/
+RUN cd website && bun install --frozen-lockfile
+COPY website/ website/
+COPY frontend/src/ frontend/src/
+COPY docs/images/ docs/images/
+RUN cd website && bunx astro build
+
 FROM rust:1-slim-bookworm AS server
 WORKDIR /app/backend
 # Couche de dépendances mise en cache tant que Cargo.toml/Cargo.lock ne changent pas.
@@ -41,6 +50,7 @@ RUN apt-get update \
 COPY --from=plakar /usr/local/bin/plakar /usr/local/bin/plakar
 COPY --from=server /app/backend/target/release/home-hub /usr/local/bin/home-hub
 COPY --from=web /app/frontend/dist /app/public
+COPY --from=site /app/website/dist /app/site
 # Appli Android servie par le hub (maison.apk + version.json), déposée ici par la CI. Vide en local.
 COPY android/dist/ /app/public/app/
 ENV STATIC_DIR=/app/public \

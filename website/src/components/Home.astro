@@ -1,0 +1,143 @@
+---
+import { Image } from 'astro:assets';
+import daily from '../../../docs/images/daily.webp';
+import people from '../../../docs/images/people.webp';
+import cars from '../../../docs/images/cars.webp';
+import icons from '../../../docs/images/icons.webp';
+import { CarDrawing } from '../../../frontend/src/components/CarShape';
+import Page from '../layouts/Page.astro';
+import { qrPath } from '../scripts/qr';
+import { WORDS } from '../words';
+
+interface Props { lang: 'en' | 'fr' }
+const w = WORDS[Astro.props.lang];
+const REPO = 'https://github.com/linventif/home.linv.dev';
+const guide = (name: string) => `${REPO}/blob/main/docs/${name}.md`;
+const qr = qrPath(Astro.site!.href);
+const install = `git clone ${REPO}.git maison
+cd maison
+cp .env.example .env
+docker compose up -d`;
+const plugin = `plugins/guinea-pigs/
+  plugin.json
+  index.html`;
+---
+<Page words={w}>
+	<header class="hero">
+		<nav class="top">
+			<a class="brand" href={w.lang === 'en' ? '/' : '/fr/'}>Maison</a>
+			<a class="wide" href="#join">{w.nav.join}</a>
+			<a class="wide" href="#where">{w.nav.where}</a>
+			<a class="wide" href="#extend">{w.nav.extend}</a>
+			<a class="lang" href={w.lang === 'en' ? '/fr/' : '/'} hreflang={w.lang === 'en' ? 'fr' : 'en'} lang={w.lang === 'en' ? 'fr' : 'en'} aria-label={w.nav.otherLabel}>{w.nav.other}</a>
+		</nav>
+		<div class="pitch">
+			<h1>{w.hero.title}</h1>
+			<p>{w.hero.text}</p>
+			<div class="actions">
+				<a class="button" href="/create">{w.hero.create}</a>
+				<a class="button quiet" href="/app/maison.apk" download>{w.hero.app}</a>
+			</div>
+		</div>
+		<div id="house" role="region" aria-label={w.hero.drawing} data-words={JSON.stringify(w.house)}></div>
+	</header>
+
+	<main>
+		<section class="daily">
+			<div>
+				<h2>{w.daily.title}</h2>
+				<p>{w.daily.text}</p>
+				<p class="note">{w.daily.note}</p>
+			</div>
+			<Image src={daily} alt={w.daily.alt} widths={[480, 800, 1200, 1920]} sizes="(min-width: 60rem) 48rem, 94vw" />
+		</section>
+
+		<section id="join" class="join">
+			<div>
+				<h2>{w.join.title}</h2>
+				<ol>
+					{w.join.steps.map((step) => <li><b>{step.title}</b><span>{step.text}</span></li>)}
+				</ol>
+				<p class="note">{w.join.note}</p>
+			</div>
+			<figure class="door">
+				<div class="paper">
+					<svg viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} role="img" aria-label={w.join.qr}><path d={qr.path} fill="#33241c" /></svg>
+					<figcaption>{w.join.caption}</figcaption>
+				</div>
+			</figure>
+		</section>
+
+		<section id="where" class="where">
+			<h2>{w.where.title}</h2>
+			<p>{w.where.text}</p>
+			<div class="plots">
+				<article>
+					<img src="/icons/street.svg" alt="" width="96" height="96" loading="lazy" />
+					<h3>{w.where.shared.title}</h3>
+					<p>{w.where.shared.text}</p>
+					<p class="trust">{w.where.shared.trust}</p>
+					<a class="button" href="/create">{w.where.shared.action}</a>
+				</article>
+				<article>
+					<img src="/icons/chalet.svg" alt="" width="96" height="96" loading="lazy" />
+					<h3>{w.where.own.title}</h3>
+					<p>{w.where.own.text}</p>
+					<pre tabindex="0"><code>{install}</code></pre>
+					<p>{w.where.own.after}</p>
+					<a class="button quiet" href={`${REPO}#try-it`}>{w.where.own.action}</a>
+				</article>
+			</div>
+		</section>
+
+		<section id="extend" class="extend">
+			<h2>{w.extend.title}</h2>
+			<p>{w.extend.text}</p>
+			<div class="works">
+				<article>
+					<pre tabindex="0"><code>{plugin}</code></pre>
+					<div>
+						<h3>{w.extend.plugins.title}</h3>
+						<p>{w.extend.plugins.text}</p>
+						<a href={guide('plugins')}>{w.extend.plugins.action}</a>
+					</div>
+				</article>
+				<article>
+					<p class="bubble">{w.extend.assistant.ask}</p>
+					<div>
+						<h3>{w.extend.assistant.title}</h3>
+						<p>{w.extend.assistant.text}</p>
+						<a href={guide('mcp')}>{w.extend.assistant.action}</a>
+					</div>
+				</article>
+			</div>
+		</section>
+
+		<section class="faces">
+			<h2>{w.faces.title}</h2>
+			<p>{w.faces.text}</p>
+			<Image src={people} alt={w.faces.people} widths={[480, 960, 1660]} sizes="(min-width: 90rem) 85rem, 94vw" />
+			<Image src={icons} alt={w.faces.icons} widths={[480, 960, 1660]} sizes="(min-width: 90rem) 85rem, 94vw" />
+			<Image src={cars} alt={w.faces.cars} widths={[480, 960, 1660]} sizes="(min-width: 90rem) 85rem, 94vw" />
+		</section>
+
+		<section class="privacy">
+			<h2>{w.privacy.title}</h2>
+			<ul>{w.privacy.yes.map((line) => <li>{line}</li>)}</ul>
+			<p class="trust">{w.privacy.no}</p>
+			<a href={guide('security')}>{w.privacy.action}</a>
+		</section>
+	</main>
+
+	<footer>
+		<h2>{w.end.title}</h2>
+		<a class="button" href="/create">{w.end.create}</a>
+		<ul>
+			<li><a href={REPO}>{w.end.code}</a></li>
+			<li><a href={`${REPO}/tree/main/docs`}>{w.end.docs}</a></li>
+			<li><a href={`${REPO}/issues`}>{w.end.issue}</a></li>
+		</ul>
+		<svg class="road" viewBox="0 0 89 49" width="89" height="49" aria-hidden="true"><CarDrawing shape="city" color="#ef4444" away={false} /></svg>
+	</footer>
+	<script src="../scripts/house.tsx"></script>
+</Page>
