@@ -112,6 +112,7 @@ pub struct Me {
     /// Sections accessibles (toutes pour la famille).
     features: Vec<String>,
     house: crate::perms::House,
+    plugins: Vec<crate::plugins::Plugin>,
     /// Icon this person picked, if any.
     icon: Option<String>,
     face: Option<String>,
@@ -136,8 +137,10 @@ pub async fn me(State(s): State<AppState>, SessionUser { user, status }: Session
         sqlx::query_as("SELECT relation, avatar_at, icon, face FROM users WHERE id = ?").bind(&user.id).fetch_one(&s.db).await?;
     let features = crate::perms::features_for(&s, &user.group).await?;
     let house = crate::perms::house(&s).await?;
-    let calendar_token = (!status.locked && !status.must_add_passkey).then_some(calendar_token);
-    Ok(Json(Me { user, status, require_passkey, relation, avatar_at, features, house, icon, face, has_password, passkeys, calendar_token }))
+    let open = !status.locked && !status.must_add_passkey;
+    let calendar_token = open.then_some(calendar_token);
+    let plugins = if open { crate::plugins::open_to(&s, &user.group) } else { vec![] };
+    Ok(Json(Me { user, status, plugins, require_passkey, relation, avatar_at, features, house, icon, face, has_password, passkeys, calendar_token }))
 }
 
 async fn logout(State(s): State<AppState>, jar: CookieJar, SessionUser { user, .. }: SessionUser) -> AppResult<(CookieJar, StatusCode)> {

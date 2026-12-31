@@ -107,6 +107,11 @@ export default function Layout({ me }: { me: Me }) {
 	const beside = !!pulled && pulled.room === room?.id;
 	const shown = beside && pull.ready ? pulled.to : pathname;
 	const tab = tabs.findIndex((p) => isIn(shown, p.to));
+	useEffect(() => {
+		const mat = mats.current;
+		const link = mat?.querySelector<HTMLElement>('[data-on]');
+		if (mat && link) mat.scrollTo({ left: link.offsetLeft - (mat.clientWidth - link.offsetWidth) / 2 });
+	}, [tab, room?.id]);
 
 	const look = { ...lookAt(new Date()), night: dark };
 	const outdoor = !room && !!ART[place]?.outdoor;
@@ -150,7 +155,7 @@ export default function Layout({ me }: { me: Me }) {
 								<RoomTop key={place} place={place} me={me} cars={inside && place === 'cars' ? cars.filter((c) => pathname.endsWith(c.id)) : cars} look={look} mail={inbox.count} say={setSay} />
 							</div>
 							{tabs.length > 0 && (
-								<nav ref={mats} aria-label={title} className={`room-tabs mx-auto ${wide}`} style={{ '--n': tabs.length, '--i': tab } as CSSProperties}>
+								<nav ref={mats} aria-label={title} data-many={tabs.length > 4 || undefined} className={`room-tabs mx-auto ${wide}`} style={{ '--n': tabs.length, '--i': tab } as CSSProperties}>
 									{tabs.map((p, i) => <Link key={p.to} to={p.to} onClick={tap(p.to)} data-on={i === tab || undefined} aria-current={isIn(pathname, p.to) ? 'page' : undefined}>{p.label}</Link>)}
 								</nav>
 							)}

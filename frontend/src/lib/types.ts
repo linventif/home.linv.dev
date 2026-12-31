@@ -21,12 +21,22 @@ export interface Me {
 	/** Sections accessibles : cars, agenda, shopping, inventory, notes, issues, share, vault, house, chores, rules. */
 	features: string[];
 	house: HouseConfig;
+	plugins: Plugin[];
 	/** Icon this person picked, `null` to follow the house. */
 	icon: string | null;
 	locked: boolean;
 	must_add_passkey: boolean;
 	lock_minutes: number | null;
 	require_passkey: boolean;
+}
+
+export interface Plugin {
+	id: string;
+	name: string;
+	room: RoomId;
+	reads: string[];
+	adds: string[];
+	page: string;
 }
 
 /** Set by the admin, the same for everyone. */
