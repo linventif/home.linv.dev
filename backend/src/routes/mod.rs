@@ -49,5 +49,6 @@ pub fn api_router() -> Router<AppState> {
         .merge(devices::device_router())
         .merge(issues::router())
         .merge(home::router())
+        .merge(crate::mcp::router())
         .fallback(|| async { AppError::not_found("Route d'API inconnue") })
 }

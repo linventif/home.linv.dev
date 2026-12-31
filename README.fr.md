@@ -142,6 +142,7 @@ pour Android. Une seule image Docker, un seul fichier de base de données.
 | --- | --- |
 | [Développement](docs/development.md) | Lancer le projet, architecture, tests |
 | [API](docs/api.md) | Routes et jetons, pour les scripts et la domotique |
+| [Assistants IA](docs/mcp.md) | Demander à son assistant de remplir la liste de courses (MCP) |
 | [Appareils connectés](docs/devices.md) | Brancher un ESP32, une pompe, un portail |
 | [Appli Android](docs/android.md) | Installer, construire, signer |
 | [Sauvegardes](docs/backups.md) | Les activer, tout restaurer |

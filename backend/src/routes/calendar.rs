@@ -36,7 +36,7 @@ pub fn public_router() -> Router<AppState> {
     Router::new().route("/calendar/ics/{token}", get(export_ics))
 }
 
-const CATEGORIES: &[&str] = &["work", "school", "sport", "health", "personal", "family", "travel", "other"];
+pub const CATEGORIES: &[&str] = &["work", "school", "sport", "health", "personal", "family", "travel", "other"];
 const RECURRENCES: &[&str] = &["daily", "weekly", "biweekly", "monthly"];
 
 #[derive(Serialize, FromRow, Clone)]

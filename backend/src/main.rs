@@ -6,6 +6,7 @@ mod crypto;
 mod error;
 mod ics;
 mod mail;
+mod mcp;
 mod net;
 mod perms;
 mod push;

@@ -140,6 +140,7 @@ Kotlin for Android. One Docker image, one database file.
 | --- | --- |
 | [Development](docs/development.md) | Run it from source, architecture, tests |
 | [API](docs/api.md) | Routes and tokens, for scripts and home automation |
+| [AI assistants](docs/mcp.md) | Ask your assistant to fill the shopping list (MCP) |
 | [Connected devices](docs/devices.md) | Plug in an ESP32, a pump, a gate |
 | [Android app](docs/android.md) | Install, build, sign |
 | [Backups](docs/backups.md) | Turn them on, restore |
