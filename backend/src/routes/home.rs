@@ -34,6 +34,9 @@ pub async fn iot_base(s: &AppState) -> AppResult<Option<url::Url>> {
 async fn iot_get(s: &AppState, path: &str, query: &[(&str, String)]) -> AppResult<Value> {
     let base = iot_base(s).await?.ok_or_else(|| AppError::not_found("API IoT non configurée"))?;
     let url = base.join(path).map_err(AppError::internal)?;
+    if s.config.house.is_some() && !crate::net::may_reach(&url) {
+        return Err(AppError::bad_request("A shared server only reaches public addresses"));
+    }
     let resp = s.http.get(url).query(query).send().await.map_err(|e| {
         tracing::warn!("API IoT injoignable: {e}");
         AppError::new(StatusCode::BAD_GATEWAY, "API IoT injoignable")

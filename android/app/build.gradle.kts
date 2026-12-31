@@ -5,8 +5,8 @@ plugins {
 // En CI : -PversionCode=<nombre de commits touchant android/>. Une version plus grande = une mise à jour.
 val code = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
 
-// Autre hub (développement) : -PhubUrl=http://localhost:8080 avec `adb reverse tcp:8080 tcp:8080`.
-val hubUrl = providers.gradleProperty("hubUrl").orNull ?: "https://home.linv.dev"
+val sharedServer = providers.gradleProperty("hubUrl").orNull ?: "https://maison.linv.dev"
+val firstHouse = "https://home.linv.dev"
 
 val keystore = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull
 
@@ -21,7 +21,8 @@ android {
         targetSdk = 36
         versionCode = code
         versionName = "1.$code"
-        buildConfigField("String", "HUB_URL", "\"${hubUrl.trimEnd('/')}\"")
+        buildConfigField("String", "SHARED_SERVER", "\"${sharedServer.trimEnd('/')}\"")
+        buildConfigField("String", "FIRST_HOUSE", "\"$firstHouse\"")
     }
 
     signingConfigs {
@@ -64,6 +65,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.webkit:webkit:1.15.0")
     implementation("androidx.work:work-runtime:2.11.2")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("androidx.fragment:fragment:1.8.9")
     // Notifications : Web Push chiffré de bout en bout, reçu directement par les services Google Play avec
     // la clé VAPID du hub. Aucun projet Firebase à créer.
     implementation("org.unifiedpush.android:connector:3.3.6")

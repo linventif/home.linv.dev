@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # The only hub that the published Android app opens. A hub at another address does not offer this app.
-  HUB_URL: https://home.linv.dev
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -98,7 +94,7 @@ jobs:
         env:
           CODE: ${{ steps.version.outputs.code }}
         run: |
-          ./gradlew :app:lintRelease :app:assembleRelease -PversionCode="$CODE" -PhubUrl="$HUB_URL"
+          ./gradlew :app:lintRelease :app:assembleRelease -PversionCode="$CODE"
           cp app/build/outputs/apk/release/app-release-unsigned.apk dist/maison.apk
       - if: steps.version.outputs.mode != 'check'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -140,7 +136,7 @@ jobs:
             --title "Appli Android 1.$CODE" --notes "Installée automatiquement sur les téléphones déjà équipés."
       - run: |
           sha=$(sha256sum dist/maison.apk | cut -d' ' -f1)
-          printf '{"versionCode":%s,"versionName":"1.%s","sha256":"%s","hub":"%s"}\n' "$CODE" "$CODE" "$sha" "$HUB_URL" | tee dist/version.json
+          printf '{"versionCode":%s,"versionName":"1.%s","sha256":"%s"}\n' "$CODE" "$CODE" "$sha" | tee dist/version.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: android

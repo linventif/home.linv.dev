@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -27,6 +28,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -104,14 +106,49 @@ class HubActivity : ComponentActivity() {
 
         // Appli tuée par Android entre-temps : on revient à la même page. Si une notification la relance,
         // onNewIntent() charge ensuite la sienne.
-        web.loadUrl(Hub.page(savedInstanceState?.getString(PAGE) ?: intent.dataString))
+        val link = intent.data?.let(::destinationOf)
+        web.loadUrl(Hub.page(savedInstanceState?.getString(PAGE) ?: link?.toString()))
+        if (savedInstanceState == null && link != null && !Hub.owns(link)) visit(link)
         Updater.schedule(this)
     }
 
     /** Appli déjà ouverte : notification, raccourci ou lien touché. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.dataString?.let { web.loadUrl(Hub.page(it)) }
+        intent.data?.let(::destinationOf)?.let(::visit)
+    }
+
+    fun visit(link: Uri) {
+        val address = originOf(link) ?: return
+        if (address == Hub.origin) return web.loadUrl(link.toString())
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.change_house_title, link.host))
+            .setMessage(R.string.change_house_text)
+            .setPositiveButton(R.string.change_house_yes) { _, _ -> moveTo(address, link) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun moveTo(address: String, link: Uri) {
+        Push.unsubscribe(this)
+        Hub.move(this, address)
+        val fresh = Intent(this, HubActivity::class.java).setData(link)
+        startActivity(fresh.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
+    private fun askForAnAddress() {
+        val field = EditText(this).apply {
+            hint = getString(R.string.address_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.other_house)
+            .setView(field)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                addressTyped(field.text.toString())?.let(::visit) ?: toast(getString(R.string.not_a_house))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -202,6 +239,13 @@ class HubActivity : ComponentActivity() {
             Button(context).apply {
                 setText(R.string.retry)
                 setOnClickListener { web.reload() }
+            },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
+        )
+        addView(
+            Button(context).apply {
+                setText(R.string.other_house)
+                setOnClickListener { askForAnAddress() }
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
         )

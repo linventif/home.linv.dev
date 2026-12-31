@@ -19,7 +19,7 @@ use crate::{
     error::{AppError, AppResult},
     routes::{auth::hash_password, calendar, dashboard, home},
     state::{AppState, RequestLogEntry},
-    util::{log_activity, new_id, normalize_email, normalize_username, now, opt, random_token, required, valid_color},
+    util::{log_activity, new_id, normalize_email, normalize_username, now, opt, required, valid_color},
 };
 
 pub fn router() -> Router<AppState> {
@@ -164,7 +164,7 @@ pub async fn insert_user(s: &AppState, u: NewUser<'_>) -> AppResult<String> {
     .bind(color)
     .bind(role)
     .bind(hash)
-    .bind(random_token())
+    .bind(s.new_token())
     .bind(now())
     .execute(&s.db)
     .await
@@ -173,6 +173,11 @@ pub async fn insert_user(s: &AppState, u: NewUser<'_>) -> AppResult<String> {
         e => e.into(),
     })?;
     Ok(id)
+}
+
+pub async fn next_color(s: &AppState) -> &'static str {
+    let n = count(s, "SELECT COUNT(*) FROM users").await.max(0) as usize;
+    PALETTE[n % PALETTE.len()]
 }
 
 const PALETTE: &[&str] = &["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#22c55e", "#0ea5e9"];
@@ -189,8 +194,10 @@ async fn create_user(State(s): State<AppState>, AdminUser(a): AdminUser, Json(b)
     );
     let role = b.role.unwrap_or_else(|| "member".into());
     crate::ensure!(role == "admin" || role == "member", "Rôle inconnu");
-    let n = count(&s, "SELECT COUNT(*) FROM users").await.max(0) as usize;
-    let color = b.color.unwrap_or_else(|| PALETTE[n % PALETTE.len()].into());
+    let color = match b.color {
+        Some(color) => color,
+        None => next_color(&s).await.into(),
+    };
     crate::ensure!(valid_color(&color), "Couleur invalide");
     let group = b.group.unwrap_or_else(|| "family".into());
     crate::ensure!(group == "family" || group == "extended", "Groupe inconnu");

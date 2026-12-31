@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mêmes raccourcis que le manifest de la PWA (frontend/vite.config.ts). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="car"
@@ -7,7 +6,7 @@
         android:shortcutShortLabel="@string/shortcut_car">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://home.linv.dev/cars"
+            android:data="maison://page/cars"
             android:targetClass="dev.linv.home.HubActivity"
             android:targetPackage="dev.linv.home" />
     </shortcut>
@@ -17,7 +16,7 @@
         android:shortcutShortLabel="@string/shortcut_issue">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://home.linv.dev/issues?new=1"
+            android:data="maison://page/issues?new=1"
             android:targetClass="dev.linv.home.HubActivity"
             android:targetPackage="dev.linv.home" />
     </shortcut>
@@ -27,7 +26,7 @@
         android:shortcutShortLabel="@string/shortcut_shopping">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://home.linv.dev/shopping"
+            android:data="maison://page/shopping"
             android:targetClass="dev.linv.home.HubActivity"
             android:targetPackage="dev.linv.home" />
     </shortcut>

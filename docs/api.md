@@ -8,6 +8,8 @@ d'API).
 | -------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Connexion      | `POST /auth/password` (`{login, password}`), `POST /auth/email/request` + `/auth/email/verify` (si SMTP), `POST /auth/passkey/start` + `/finish`, `GET /auth/me` |
 | Compte         | `PATCH /account`, `POST /account/password`, `/account/passkeys`, `/account/sessions`, `/account/tokens`            |
+| Invitations    | `GET/POST /admin/invites`, `DELETE /admin/invites/{id}`; public: `POST /auth/invite` (look), `POST /auth/join`          |
+| Houses (shared server only) | `POST /houses` (create), `POST /houses/enter`, `POST /houses/leave`. A script names its house with its token, or with the `x-maison-house` header |
 | Photos         | `POST/DELETE /account/avatar`, `GET /users/{id}/avatar`, `GET/POST/DELETE /cars/{id}/photo` (multipart JPEG `file`, 5 Mo max) |
 | Notifications  | `GET /push/key`, `POST /push/subscribe`, `/push/unsubscribe`, `/push/test`, `GET/PUT /push/prefs` |
 | Accueil        | `GET /dashboard`, `GET /activity`, `GET /users`                                                                     |

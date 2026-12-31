@@ -6,6 +6,7 @@ import { useConfirm } from '../../components/confirm';
 import BackupsTab from './BackupsTab';
 import DevicesTab from './Devices';
 import HouseTab, { useHouseSettings } from './HouseTab';
+import { InviteButton } from './InviteModal';
 import { UserModal, type AdminUserRow } from './UserModal';
 import { del, get, patch, post, put } from '../../lib/api';
 import { ago, fmt } from '../../lib/format';
@@ -218,9 +219,12 @@ function UsersTab() {
 					</li>
 				))}
 			</ul>
-			<button className="btn btn-primary btn-lg w-full md:w-auto mt-4" onClick={() => setEditing('new')}>
-				<UserPlus size={20} /> Ajouter une personne
-			</button>
+			<div className="flex flex-wrap gap-3 mt-4">
+				<InviteButton />
+				<button className="btn btn-lg w-full md:w-auto" onClick={() => setEditing('new')}>
+					<UserPlus size={20} /> Ajouter une personne
+				</button>
+			</div>
 			<GuestAccess />
 			{editing && <UserModal user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 		</>

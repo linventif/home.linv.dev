@@ -86,6 +86,8 @@ struct AuthConfig {
     app_name: String,
     email_login: bool,
     email_delivery: bool,
+    hosted: bool,
+    house: Option<String>,
 }
 
 async fn config(State(s): State<AppState>) -> Json<AuthConfig> {
@@ -93,6 +95,8 @@ async fn config(State(s): State<AppState>) -> Json<AuthConfig> {
         app_name: s.config.app_name.clone(),
         email_login: s.config.email_login,
         email_delivery: s.mailer.is_configured(),
+        hosted: s.config.house.is_some(),
+        house: s.config.house.clone(),
     })
 }
 

@@ -1,4 +1,7 @@
-use std::{net::SocketAddr, path::PathBuf};
+use std::{
+    net::SocketAddr,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, bail};
 use chrono_tz::Tz;
@@ -16,7 +19,16 @@ pub struct SmtpConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct Hosting {
+    pub dir: PathBuf,
+    pub max_houses: usize,
+    pub site_dir: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Config {
+    pub hosting: Option<Hosting>,
+    pub house: Option<String>,
     pub bind: SocketAddr,
     pub database_url: String,
     /// URL publique vue par le navigateur (sert d'origine WebAuthn et décide du cookie `Secure`).
@@ -45,6 +57,15 @@ pub struct Config {
 
 fn var(key: &str) -> Option<String> {
     std::env::var(key).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+fn database_file(url: &str) -> PathBuf {
+    let path = url.trim_start_matches("sqlite:").trim_start_matches("//");
+    PathBuf::from(path.split('?').next().unwrap_or(path))
+}
+
+fn folder_of(file: &Path) -> PathBuf {
+    file.parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 
 impl Config {
@@ -95,10 +116,22 @@ impl Config {
             _ => smtp.is_some(),
         };
 
+        let database_url = var("DATABASE_URL").unwrap_or_else(|| "sqlite://data/home.db".into());
+        let hosting = match var("HOSTED").as_deref() {
+            Some("true" | "1") => Some(Hosting {
+                dir: var("HOUSES_DIR").map(PathBuf::from).unwrap_or_else(|| folder_of(&database_file(&database_url)).join("houses")),
+                max_houses: var("MAX_HOUSES").map(|n| n.parse()).transpose().context("MAX_HOUSES")?.unwrap_or(100),
+                site_dir: var("SITE_DIR").map(PathBuf::from),
+            }),
+            _ => None,
+        };
+
         Ok(Self {
+            hosting,
+            house: None,
             email_login,
             bind: var("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8080".into()).parse().context("BIND_ADDR")?,
-            database_url: var("DATABASE_URL").unwrap_or_else(|| "sqlite://data/home.db".into()),
+            database_url,
             public_url,
             extra_origins,
             static_dir,
@@ -120,13 +153,30 @@ impl Config {
     }
 
     pub fn database_file(&self) -> PathBuf {
-        let path = self.database_url.trim_start_matches("sqlite:").trim_start_matches("//");
-        PathBuf::from(path.split('?').next().unwrap_or(path))
+        database_file(&self.database_url)
+    }
+
+    pub fn for_house(&self, code: &str, name: &str, dir: &Path) -> Self {
+        Self {
+            hosting: None,
+            house: Some(code.to_string()),
+            app_name: name.to_string(),
+            database_url: format!("sqlite://{}", dir.join("home.db").display()),
+            upload_dir: dir.join("uploads"),
+            vault_key: None,
+            vault_key_file: dir.join("vault.key"),
+            vapid_key_file: dir.join("vapid.key"),
+            backup_dir: PathBuf::new(),
+            iot_api_url: None,
+            admin_email: None,
+            admin_password: None,
+            ..self.clone()
+        }
     }
 
     /// Folder of the database, where the hub keeps its keys.
     pub fn data_dir(&self) -> PathBuf {
-        self.database_file().parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), PathBuf::from)
+        folder_of(&self.database_file())
     }
 
     pub fn secure_cookies(&self) -> bool {

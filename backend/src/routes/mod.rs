@@ -10,6 +10,7 @@ pub mod dashboard;
 pub mod devices;
 pub mod home;
 pub mod inventory;
+pub mod invites;
 pub mod iot_alerts;
 pub mod issues;
 pub mod notes;
@@ -27,9 +28,9 @@ use crate::{error::AppError, state::AppState};
 pub fn api_router() -> Router<AppState> {
     Router::new()
         .route("/health", get(|| async { Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") })) }))
-        .nest("/auth", auth::router())
+        .nest("/auth", auth::router().merge(invites::public_router()))
         .nest("/account", account::router())
-        .nest("/admin", admin::router().merge(devices::admin_router()))
+        .nest("/admin", admin::router().merge(devices::admin_router()).merge(invites::admin_router()))
         .merge(dashboard::router())
         .merge(cars::router())
         .merge(chat::router())

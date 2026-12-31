@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useMe } from './lib/hooks';
 import { reconcilePushAccount } from './lib/push';
 import { ErrorBox, Loading } from './components/ui';
 import Layout from './components/Layout';
 import { LockScreen, PasskeyRequired } from './components/SecurityGates';
-import Login from './pages/Login';
+import Join from './pages/Join';
+import Outside from './pages/Outside';
 import Home from './pages/Home';
 import Cars from './pages/Cars';
 import Chat from './pages/Chat';
@@ -30,6 +31,7 @@ const Admin = lazy(() => import('./pages/admin/Admin'));
 
 export default function App() {
 	const me = useMe();
+	const { pathname } = useLocation();
 	const [, setWelcomed] = useState(0);
 	useEffect(() => {
 		if (me.isSuccess) void reconcilePushAccount(me.data?.id ?? null).catch(() => {});
@@ -41,7 +43,8 @@ export default function App() {
 				<ErrorBox error={me.error} retry={() => me.refetch()} />
 			</div>
 		);
-	if (!me.data) return <Login />;
+	if (pathname === '/join') return <Join />;
+	if (!me.data) return <Outside />;
 	if (me.data.locked) return <LockScreen me={me.data} />;
 	if (me.data.must_add_passkey) return <PasskeyRequired me={me.data} />;
 	if (needsWelcome(me.data.id)) return <Welcome key={me.data.id} onDone={() => setWelcomed((n) => n + 1)} />;

@@ -10,6 +10,7 @@ import { deviceName, passkeysSupported, registerPasskey } from '../lib/passkey';
 import { CalendarsModal } from '../components/CalendarsModal';
 import { MyFace } from '../components/MyFace';
 import { PushPreferences } from '../components/PushPreferences';
+import { HouseCode } from '../components/HouseCode';
 import { InstallPrompt } from '../components/InstallPrompt';
 import { useToast } from '../components/toast';
 import { IconChoice } from '../components/IconChoice';
@@ -41,7 +42,7 @@ interface TokenInfo {
 	last_used_at: string | null;
 }
 
-const METHOD: Record<string, string> = { password: 'mot de passe', email: 'code e-mail', passkey: 'empreinte' };
+const METHOD: Record<string, string> = { password: 'mot de passe', email: 'code e-mail', passkey: 'empreinte', invite: 'invitation' };
 
 function shortUa(ua: string | null): string {
 	if (!ua) return 'Appareil inconnu';
@@ -120,6 +121,8 @@ export default function Profile() {
 					<IconChoice />
 				</div>
 			</section>
+
+			<HouseCode />
 
 			<InstallPrompt />
 

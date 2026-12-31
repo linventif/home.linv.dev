@@ -82,7 +82,7 @@ object Updater {
         if (!silent(context) && System.currentTimeMillis() < prefs.getLong("quietUntil", 0)) return
         val sha256 = latest.getString("sha256")
         if (!apk.exists() || digest(apk) != sha256) {
-            download("${Hub.ORIGIN}/app/maison.apk", apk)
+            download("${Hub.origin}/app/maison.apk", apk)
             if (digest(apk) != sha256) {
                 apk.delete()
                 throw IOException("APK incomplet")
@@ -95,7 +95,7 @@ object Updater {
 
     /** `null` si le hub ne publie pas d'APK (il répond alors par la page d'accueil). */
     private fun latest(): JSONObject? {
-        val connection = open("${Hub.ORIGIN}/app/version.json")
+        val connection = open("${Hub.origin}/app/version.json")
         try {
             if (connection.responseCode != 200 || connection.contentType?.startsWith("application/json") != true) return null
             return JSONObject(connection.inputStream.bufferedReader().readText())

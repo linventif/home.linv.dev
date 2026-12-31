@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { patch, post } from '../../lib/api';
 import { COLORS } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
+import { usernameFor } from '../../lib/invite';
 import { FacePicker } from '../../components/FacePicker';
 import { Choice, ColorPicker, Field, Modal, More } from '../../components/ui';
 
@@ -23,9 +24,6 @@ export interface AdminUserRow {
 	last_login_at: string | null;
 }
 
-/** « Élodie Martin » → « elodie ». */
-const loginFor = (name: string) => name.trim().split(/\s+/)[0]!.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
-
 export function UserModal({ user, onClose }: { user: AdminUserRow | null; onClose: () => void }) {
 	const [name, setName] = useState(user?.name ?? '');
 	const [username, setUsername] = useState<string | null>(user?.username ?? null);
@@ -36,7 +34,7 @@ export function UserModal({ user, onClose }: { user: AdminUserRow | null; onClos
 	const [color, setColor] = useState(() => user?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)]!);
 	const [password, setPassword] = useState('');
 	const [face, setFace] = useState<string | null>(user?.face ?? null);
-	const login = username ?? loginFor(name);
+	const login = username ?? usernameFor(name);
 	const save = useAction(
 		() => {
 			const body: Record<string, unknown> = { name, username: login, email, role, color, group, relation };

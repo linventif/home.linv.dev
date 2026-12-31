@@ -9,13 +9,13 @@ export class ApiError extends Error {
 	}
 }
 
-type Options = { method?: string; body?: unknown; signal?: AbortSignal };
+type Options = { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> };
 
 /** Appel JSON vers l'API du hub (même origine, cookie de session). */
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
 	const res = await fetch(`/api${path}`, {
 		method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
-		headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+		headers: { ...(opts.body !== undefined && { 'Content-Type': 'application/json' }), ...opts.headers },
 		body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
 		credentials: 'same-origin',
 		signal: opts.signal,

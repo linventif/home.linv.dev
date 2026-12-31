@@ -128,8 +128,8 @@ To use it on phones, put it behind an HTTPS address and set `PUBLIC_URL` to that
 notifications need it.
 
 > [!NOTE]
-> The Android app published here opens home.linv.dev only. For your own address, install Maison from the browser or
-> [build the app](docs/android.md#pour-un-autre-hub).
+> The same Android app opens any Maison server: scan the QR code of an invitation, or type the address of yours.
+> [How it works](docs/houses.md).
 
 ## Under the roof
 
@@ -138,6 +138,7 @@ Kotlin for Android. One Docker image, one database file.
 
 | Page | What is in it |
 | --- | --- |
+| [Houses and invitations](docs/houses.md) | Invite with a QR code, run a server for several houses |
 | [Development](docs/development.md) | Run it from source, architecture, tests |
 | [API](docs/api.md) | Routes and tokens, for scripts and home automation |
 | [Connected devices](docs/devices.md) | Plug in an ESP32, a pump, a gate |
