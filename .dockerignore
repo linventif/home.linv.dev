@@ -11,3 +11,5 @@ modules
 .env
 android/*
 !android/dist
+website/dist
+website/.astro

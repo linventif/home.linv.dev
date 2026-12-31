@@ -48,6 +48,21 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  website:
+    name: Website (Astro)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun run build
+
   # The APK only changes when android/ does: its version is the number of commits that touch this folder.
   # Each version is built once, then kept in a GitHub release.
   android:

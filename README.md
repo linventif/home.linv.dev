@@ -145,6 +145,7 @@ Kotlin for Android. One Docker image, one database file.
 | [Connected devices](docs/devices.md) | Plug in an ESP32, a pump, a gate |
 | [Plugins](docs/plugins.md) | Add a page of your own to the house |
 | [Android app](docs/android.md) | Install, build, sign |
+| [Website](docs/website.md) | The home page of maison.linv.dev |
 | [Backups](docs/backups.md) | Turn them on, restore |
 | [Security](docs/security.md) | What is in place, what is missing |
 | [Deployment on Proxmox](docs/deployment/proxmox.md) | How home.linv.dev itself runs |

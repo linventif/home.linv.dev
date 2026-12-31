@@ -40,7 +40,7 @@ export default defineConfig({
 			},
 			workbox: {
 				// L'API n'est jamais mise en cache par le service worker : données toujours fraîches.
-				navigateFallbackDenylist: [/^\/api\//, /^\/app\//, /^\/\.well-known\//],
+				navigateFallbackDenylist: [/^\/api\//, /^\/app\//, /^\/\.well-known\//, /^\/fr(\/|$)/],
 				// La nouvelle version prend la main tout de suite (la page se recharge, cf. src/lib/pwa.ts).
 				skipWaiting: true,
 				clientsClaim: true,

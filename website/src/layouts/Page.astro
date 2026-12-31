@@ -1,0 +1,33 @@
+---
+import '../styles/site.css';
+import font from '@fontsource-variable/baloo-2/files/baloo-2-latin-wght-normal.woff2?url';
+import hero from '../../../docs/images/hero-day-still.webp';
+import type { Words } from '../words';
+
+interface Props { words: Words }
+const { words } = Astro.props;
+const here = new URL(words.lang === 'en' ? '/' : '/fr/', Astro.site);
+---
+<!doctype html>
+<html lang={words.lang}>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>{words.title}</title>
+		<meta name="description" content={words.description} />
+		<meta name="color-scheme" content="light dark" />
+		<link rel="canonical" href={here} />
+		<link rel="alternate" hreflang="en" href={new URL('/', Astro.site)} />
+		<link rel="alternate" hreflang="fr" href={new URL('/fr/', Astro.site)} />
+		<link rel="alternate" hreflang="x-default" href={new URL('/', Astro.site)} />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="preload" as="font" type="font/woff2" href={font} crossorigin />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content={words.title} />
+		<meta property="og:description" content={words.description} />
+		<meta property="og:url" content={here} />
+		<meta property="og:image" content={new URL(hero.src, Astro.site)} />
+		<meta name="twitter:card" content="summary_large_image" />
+	</head>
+	<body><slot /></body>
+</html>

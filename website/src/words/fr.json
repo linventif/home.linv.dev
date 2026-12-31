@@ -1,0 +1,105 @@
+{
+	"lang": "fr",
+	"title": "Maison, une maison pour tous ceux qui vivent sous le même toit",
+	"description": "Courses, tâches, agenda, voitures et un endroit pour se parler : une appli où chaque pièce de la maison ouvre une page. Créez une maison en une minute, ou hébergez-la chez vous.",
+	"nav": { "join": "Inviter", "where": "Héberger", "extend": "Étendre", "other": "English", "otherLabel": "Read this page in English" },
+	"hero": {
+		"title": "Une maison pour tous ceux qui vivent sous le même toit",
+		"text": "Les courses, les tâches, l'agenda, les voitures, et un canapé pour se parler. Chaque pièce de la maison ouvre une page.",
+		"create": "Créer notre maison",
+		"app": "Installer l'appli Android",
+		"drawing": "La maison de l'appli. Touchez une pièce pour voir à quoi elle sert."
+	},
+	"house": {
+		"hint": "Touchez une pièce.",
+		"season": "Saison",
+		"seasons": { "winter": "Hiver", "spring": "Printemps", "summer": "Été", "autumn": "Automne" },
+		"night": "Nuit",
+		"badge": "en attente",
+		"places": {
+			"agenda": { "name": "Le bureau", "text": "L'agenda de toute la maison. L'école, le sport, le travail et les dîners au même endroit, avec un rappel avant de partir." },
+			"shopping": { "name": "La cuisine", "text": "Une seule liste de courses, que chacun remplit. Ce qu'on coche au magasin va dans les placards, et l'appli dit ce qui va périmer." },
+			"todo": { "name": "La buanderie", "text": "Les tâches qui reviennent, à qui le tour, et ce qui est cassé. On n'entend parler que de ce qui nous concerne." },
+			"chat": { "name": "Le salon", "text": "Une seule conversation pour la maison, avec les nouvelles du jour dedans." },
+			"infos": { "name": "Le grenier", "text": "Les notes, les règles de la maison, les fichiers, et les codes, chiffrés dans la base." },
+			"cars": { "name": "Le garage", "text": "Qui a la voiture, jusqu'à quand, et si elle est chargée. Deux personnes la veulent ? Le motif décide." },
+			"mail": { "name": "La boîte aux lettres", "text": "Ce qui vous attend, et rien d'autre." },
+			"door": { "name": "La porte d'entrée", "text": "Votre profil, votre personnage, et le verrou de l'appli." },
+			"outside": { "name": "Dehors", "text": "La piscine, les panneaux solaires, le portail : vos appareils connectés, sur votre propre serveur." }
+		},
+		"tags": {
+			"agenda": { "title": "19 h", "sub": "Dîner chez Mamie" },
+			"shopping": { "title": "5 courses", "sub": "Lait, œufs, pain" },
+			"todo": { "title": "Le robinet fuit", "sub": "c'est pour toi" },
+			"chat": { "title": "Max", "sub": "Des crêpes ce soir ?" },
+			"infos": { "title": "Notes et codes" },
+			"cars": { "title": "Les deux sont libres", "sub": "La bleue est en charge" }
+		}
+	},
+	"daily": {
+		"title": "Vous savez déjà où sont les choses",
+		"text": "Pas de menus à apprendre. On va dans la cuisine pour les courses, au garage pour la voiture. Une personne choisit les pièces de la maison ; les autres n'ont qu'à entrer.",
+		"alt": "Trois téléphones : la conversation du salon, les deux voitures, et les réglages où l'on organise la maison",
+		"note": "L'appli parle français. L'anglais arrive."
+	},
+	"join": {
+		"title": "Tout le monde entre, avec une photo",
+		"steps": [
+			{ "title": "Créez la maison", "text": "Un nom pour la maison, un nom pour vous. Pas besoin d'e-mail." },
+			{ "title": "Montrez le code", "text": "Réglages, Membres, Inviter avec un QR code. Il marche pendant 48 heures." },
+			{ "title": "On scanne, on est chez soi", "text": "Avec l'appareil photo de n'importe quel téléphone. Chacun choisit un nom et un mot de passe." }
+		],
+		"note": "Le code contient l'adresse de la maison. C'est pour ça que la même appli ouvre une maison d'ici et une maison sur votre propre serveur.",
+		"qr": "QR code de cette page",
+		"caption": "Celui-ci ouvre cette page."
+	},
+	"where": {
+		"title": "Où sera votre maison ?",
+		"text": "La même appli et les mêmes invitations dans les deux cas.",
+		"shared": {
+			"title": "Ici, dans notre rue",
+			"text": "Rien à installer, rien à entretenir. Votre maison a sa propre base de données et ses propres clés, à côté des autres.",
+			"trust": "La personne qui tient ce serveur peut lire ce qu'il garde. On préfère vous le dire maintenant.",
+			"action": "Créer notre maison"
+		},
+		"own": {
+			"title": "Sur votre terrain",
+			"text": "Une image Docker, un fichier de base de données. Vos sauvegardes, vos appareils connectés, vos plugins, et personne d'autre n'a les clés.",
+			"after": "Il faut ensuite une adresse en HTTPS, pour les empreintes et les notifications.",
+			"action": "Lire le guide"
+		}
+	},
+	"extend": {
+		"title": "Abattez une cloison",
+		"text": "Sur votre propre serveur, vous changez la maison comme vous voulez.",
+		"plugins": {
+			"title": "Ajoutez une page pour votre famille",
+			"text": "Un plugin est un dossier avec une page web dedans. Déposez-le sur le serveur : il a sa place dans la maison, et ne lit que ce que vous avez permis.",
+			"action": "Écrire un plugin"
+		},
+		"assistant": {
+			"ask": "Ajoute du lait, et dis-moi qui a la voiture ce soir.",
+			"title": "Demandez à votre assistant",
+			"text": "Branchez un assistant IA avec MCP, et demandez-lui d'ajouter du lait ou de regarder qui a la voiture. Il agit en votre nom, ne voit jamais les codes et ne peut rien supprimer.",
+			"action": "Brancher un assistant"
+		}
+	},
+	"faces": {
+		"title": "Chacun choisit sa tête",
+		"text": "Ou une grenouille. La voiture du garage et l'icône du téléphone se choisissent aussi.",
+		"people": "Vingt-quatre personnages, d'un barbu à lunettes à un robot",
+		"cars": "Six voitures dessinées, de la citadine au cabriolet",
+		"icons": "Les quinze icônes de l'appli"
+	},
+	"privacy": {
+		"title": "Ce qu'on promet, et ce qu'on ne promet pas encore",
+		"yes": [
+			"Ni pub, ni pistage, pas même sur cette page.",
+			"On se connecte avec son empreinte, et les codes sont chiffrés dans la base.",
+			"Le code est public. Tout le monde peut vérifier."
+		],
+		"no": "Pas encore là : le chiffrement de bout en bout. Aujourd'hui, qui tient un serveur peut lire ce qu'il garde. C'est la prochaine grande étape.",
+		"action": "Ce qui protège vos données aujourd'hui"
+	},
+	"end": { "title": "Entrez, c'est ouvert", "create": "Créer notre maison", "code": "Code source", "docs": "Documentation", "issue": "Proposer une pièce" }
+}
