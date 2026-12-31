@@ -9,6 +9,7 @@ mod houses;
 mod houses_tests;
 mod ics;
 mod mail;
+mod mcp;
 mod net;
 mod perms;
 mod push;

@@ -31,7 +31,7 @@ pub fn router() -> Router<AppState> {
 }
 
 pub const CATEGORIES: &[&str] = &["cleaning", "kitchen", "bathroom", "breakdown", "supplies", "garden", "pool", "car", "other"];
-const PRIORITIES: &[&str] = &["low", "normal", "high"];
+pub const PRIORITIES: &[&str] = &["low", "normal", "high"];
 const STATUSES: &[&str] = &["open", "in_progress", "resolved"];
 
 #[derive(Serialize, FromRow)]
